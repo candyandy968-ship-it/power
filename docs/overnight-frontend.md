@@ -62,8 +62,15 @@ The root app on `overnight/frontend` started from `e9faf0c`. The nested `theapp/
 
 - Removed simulated messaging, blocking and unsaved notes from Customers. Customer details have a keyboard-accessible action and show load failures in the customer list and order history.
 - Menu editing prevents saving changes that would discard gallery images with the current backend adapter. Editing items whose gallery the adapter can represent remains available.
-- Files changed in `Remove simulated customer actions and protect existing galleries`: `src/routes/admin.{customers,menu}.tsx`. Changed-file ESLint and `git diff --check` passed.
+- Files changed in `5b2f9fb` (`Remove simulated customer actions and protect existing galleries`): `src/routes/admin.{customers,menu}.tsx`. Changed-file ESLint and `git diff --check` passed.
 - Desktop Chromium passed customer-detail and order-history failure checks, verified unavailable actions were absent, and confirmed that the editor disables a gallery-destructive save while leaving a simple item editable.
+
+## FE-06 — Report export integrity
+
+- Report loading and export are separate actions. Exports use CSV or browser print, and the printer treats returned text as text. CSV quotes delimiters and neutralizes formula-like text. Audit CSV shares the same encoder.
+- The report controls expose the existing seven- and thirty-day RPC arguments. Customer exports identify the current record set. Quarter/custom ranges, workbook exports, and downloads of old snapshots are deferred pending the reporting contract. Existing history stays readable and new exports avoid generating unsupported saved-artifact records.
+- Files changed in `Export actual CSV and printable reports from loaded data`: `src/routes/admin.{reports,logs}.tsx` and `src/lib/report-export.ts`. Changed-file ESLint and `git diff --check` passed. Root TypeScript retained the five pre-existing shared diagnostics.
+- Desktop Chromium passed report read failure/retry, range arguments, downloaded CSV contents (including quoting and formula-like fields), literal text in the print document, blocked pop-up feedback, and absence of artificial history writes.
 
 ## Remaining dependencies
 
