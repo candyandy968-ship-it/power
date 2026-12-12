@@ -288,7 +288,6 @@ function BrandPage() {
                 <div className="flex items-center gap-2">
                   <input
                     type="color"
-                    aria-label={`${label} color picker`}
                     aria-label={`${label} colour`}
                     value={b[key]}
                     onChange={(e) => b.setField(key, e.target.value)}
