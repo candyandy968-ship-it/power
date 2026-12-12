@@ -123,3 +123,9 @@ These consumers run on `overnight/frontend-integration`, stacked over `overnight
 - Orders offer the permitted next stage and use the typed status mutation and persisted read-back. Admin/developer POS reads restricted settings and respects configured pauses and available payment methods. Manager POS relies on backend enforcement because the settings read is admin/developer-only.
 - Files changed in `Align staff actions with verified backend permissions`: `src/lib/modules.ts`, `src/store/permissions.ts`, and `src/routes/admin.{orders,pos,users}.tsx`.
 - Isolated Chromium passed migration from old visibility preferences, direct-route actor checks, restricted promotion controls, restricted status choices, status/read-back behavior, receipt printing and paused POS. Changed-file ESLint and `git diff --check` passed.
+
+### FE-02 — Guest printable receipts
+
+- Guest receipt lookup uses the backend's limited order projection and requires the original phone proof. Proof is sent in the request body, kept in component memory, and excluded from query keys and URLs. The guest print view uses only item, payment-method and persisted total fields. The signed-in receipt still uses the authorized owner/staff projection.
+- Files changed in `Allow guest receipts with order proof`: `src/routes/_shop.{track,receipt}.tsx` and `src/components/shared/Receipt.tsx`.
+- Isolated mobile Chromium passed no lookup without proof, rejection of wrong proof, verified guest and owner receipts, receipt outage handling, omission of private contact details, and re-entry after reload.

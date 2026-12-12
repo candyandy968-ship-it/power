@@ -451,6 +451,12 @@ function TrackingLookup({ userId }: { userId: string | null }) {
         </Link>
       </Button>
 
+      <Button asChild variant="outline" className="mt-4 ml-2">
+        <Link to="/receipt" search={{ orderId: order.id }}>
+          View receipt
+        </Link>
+      </Button>
+
       {/* Order items recap */}
       <div className="mt-6 rounded-2xl border border-border/70 bg-card p-4 shadow-soft">
         <h2 className="text-sm font-bold">Order Items</h2>

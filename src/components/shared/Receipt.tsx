@@ -21,13 +21,19 @@ export interface ReceiptProps {
   };
   className?: string;
   showBack?: boolean;
+  showCustomer?: boolean;
 }
 
 const Divider = () => (
   <hr className="border-t border-dashed border-black/80 my-2" />
 );
 
-export function Receipt({ order, className, showBack = true }: ReceiptProps) {
+export function Receipt({
+  order,
+  className,
+  showBack = true,
+  showCustomer = true,
+}: ReceiptProps) {
   const subtotal =
     order.subtotal ??
     order.items.reduce((sum, item) => sum + item.qty * item.price, 0);
@@ -116,25 +122,29 @@ export function Receipt({ order, className, showBack = true }: ReceiptProps) {
 
         <Divider />
 
-        {/* Customer */}
-        <div className="text-[10px]">
-          <div>
-            <span className="text-black/50">NAME </span>
-            {order.customer}
-          </div>
-          <div>
-            <span className="text-black/50">PHONE </span>
-            {order.phone}
-          </div>
-          {order.type === "delivery" && (
-            <div>
-              <span className="text-black/50">ADDR </span>
-              {order.address}
+        {showCustomer && (
+          <>
+            {/* Customer */}
+            <div className="text-[10px]">
+              <div>
+                <span className="text-black/50">NAME </span>
+                {order.customer}
+              </div>
+              <div>
+                <span className="text-black/50">PHONE </span>
+                {order.phone}
+              </div>
+              {order.type === "delivery" && (
+                <div>
+                  <span className="text-black/50">ADDR </span>
+                  {order.address}
+                </div>
+              )}
             </div>
-          )}
-        </div>
 
-        <Divider />
+            <Divider />
+          </>
+        )}
 
         {/* Items table */}
         <div className="flex justify-between text-[9px] font-bold uppercase tracking-wider text-black/50 mb-1">
