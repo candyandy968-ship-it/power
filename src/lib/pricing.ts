@@ -1,3 +1,4 @@
+import type { PlacedOrder } from "./api";
 /**
  * Checkout maths, in ONE place.
  *
@@ -26,9 +27,15 @@ export type Totals = {
   total: number;
 };
 
-export function promoDiscount(subtotal: number, promo: AppliedPromo | null): number {
+export function promoDiscount(
+  subtotal: number,
+  promo: AppliedPromo | null,
+): number {
   if (!promo || subtotal <= 0) return 0;
-  const raw = promo.discountType === "percent" ? (subtotal * promo.discountValue) / 100 : promo.discountValue;
+  const raw =
+    promo.discountType === "percent"
+      ? (subtotal * promo.discountValue) / 100
+      : promo.discountValue;
   return Math.min(Math.round(raw), subtotal);
 }
 
@@ -50,5 +57,25 @@ export function computeTotals(
   const online = source === "online" && subtotal > 0;
   const tax = online ? Math.round(taxable * TAX_RATE) : 0;
   const deliveryFee = online ? DELIVERY_FEE : 0;
-  return { subtotal, discount, tax, deliveryFee, total: taxable + tax + deliveryFee };
+  return {
+    subtotal,
+    discount,
+    tax,
+    deliveryFee,
+    total: taxable + tax + deliveryFee,
+  };
+}
+
+export function hasConfirmedPlacement(placed: PlacedOrder): boolean {
+  return (
+    typeof placed.orderNumber === "string" &&
+    !!placed.orderNumber.trim() &&
+    [
+      placed.subtotal,
+      placed.discount,
+      placed.deliveryFee,
+      placed.tax,
+      placed.total,
+    ].every((amount) => Number.isFinite(amount) && amount >= 0)
+  );
 }

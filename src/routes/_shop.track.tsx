@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { motion } from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
 import {
   Bike,
   Check,
@@ -35,46 +35,102 @@ const steps = [
 
 const finished: OrderStatus[] = ["delivered", "cancelled"];
 
-type TrackSearch = { orderId?: string };
+type TrackSearch = { orderId?: string; lookup?: true };
 
 export const Route = createFileRoute("/_shop/track")({
-  validateSearch: (search: Record<string, unknown>): TrackSearch => ({
-    orderId: typeof search["orderId"] === "string" ? search["orderId"] : undefined,
-  }),
+  validateSearch: (search: Record<string, unknown>): TrackSearch => {
+    const orderId =
+      typeof search["orderId"] === "string"
+        ? search["orderId"].trim().toUpperCase()
+        : "";
+    return orderId
+      ? { orderId }
+      : search["lookup"] === true
+        ? { lookup: true }
+        : {};
+  },
   head: () => ({
     meta: [
       { title: "Track Your Order — PINDI CRUST" },
       {
         name: "description",
-        content: "Follow your PINDI CRUST order in real time, from the hearth to your doorstep.",
+        content:
+          "Follow your PINDI CRUST order in real time, from the hearth to your doorstep.",
       },
       { property: "og:title", content: "Track Your Order — PINDI CRUST" },
-      { property: "og:description", content: "Live order status and delivery updates." },
+      {
+        property: "og:description",
+        content: "Live order status and delivery updates.",
+      },
     ],
   }),
   component: TrackPage,
 });
 
 function TrackPage() {
-  const { orderId } = Route.useSearch();
-  const navigate = Route.useNavigate();
   const userId = useAuth((s) => s.userId);
+  const role = useAuth((s) => s.role);
   const authLoading = useAuth((s) => s.isLoading);
+  const profileUnavailable = useAuth((s) => s.profileUnavailable);
 
-  // Guests prove ownership with the phone number the order was placed with.
-  // It is kept in component state only, never in the URL.
-  const [guestPhone, setGuestPhone] = useState<string | undefined>();
-  const [orderInput, setOrderInput] = useState(orderId ?? "");
+  if (authLoading)
+    return (
+      <p role="status" className="p-6 text-center">
+        Loading tracking…
+      </p>
+    );
+  if (profileUnavailable) {
+    return (
+      <div className="p-6 text-center">
+        <p role="alert">
+          Tracking is unavailable while your account profile cannot be loaded.
+        </p>
+        <Button
+          className="mt-4"
+          variant="outline"
+          onClick={() => window.location.reload()}
+        >
+          Retry
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <TrackingLookup key={`${userId ?? "guest"}:${role}`} userId={userId} />
+  );
+}
+
+function TrackingLookup({ userId }: { userId: string | null }) {
+  const { orderId, lookup } = Route.useSearch();
+  const navigate = Route.useNavigate();
+  const reducedMotion = useReducedMotion();
+  const [proof, setProof] = useState<{
+    orderId: string;
+    phone: string;
+    attempt: string;
+  }>();
+  const [orderInput, setOrderInput] = useState({
+    routeId: orderId,
+    value: orderId ?? "",
+  });
   const [phoneInput, setPhoneInput] = useState("");
 
-  // Signed in and no order in the URL: follow their most recent order.
-  const { data: mine = [], isLoading: mineLoading } = useQuery({
+  const {
+    data: mine = [],
+    isLoading: mineLoading,
+    isError: mineUnavailable,
+    refetch: retryMine,
+  } = useQuery({
     queryKey: ["my-orders", userId],
     queryFn: fetchMyOrders,
-    enabled: !!userId && !orderId,
+    enabled: !!userId && !orderId && !lookup,
   });
-  const latestActive = mine.find((o) => !finished.includes(o.status)) ?? mine[0];
-  const targetId = orderId ?? latestActive?.id;
+  const latestActive =
+    mine.find((order) => !finished.includes(order.status)) ?? mine[0];
+  const targetId = orderId ?? (lookup ? undefined : latestActive?.id);
+  const guestProof = proof?.orderId === targetId ? proof : undefined;
+  const canLookUp = !!targetId && (!!userId || !!guestProof);
 
   const {
     data: order,
@@ -82,27 +138,64 @@ function TrackPage() {
     isError,
     refetch,
   } = useQuery({
-    queryKey: ["track", targetId, guestPhone],
-    queryFn: () => trackOrder(targetId!, guestPhone),
-    enabled: !!targetId,
-    // Poll while the order is still moving; stop once it's delivered or cancelled.
+    queryKey: ["track", userId, targetId, guestProof?.attempt],
+    queryFn: async () => {
+      if (!targetId) return null;
+      const result = await trackOrder(
+        targetId,
+        userId ? undefined : guestProof?.phone,
+      );
+      if (!result) return null;
+      return {
+        id: result.id,
+        status: result.status,
+        placedAt: result.placedAt,
+        items: result.items,
+        total: result.total,
+        address: userId ? result.address : "",
+      };
+    },
+    enabled: canLookUp,
+    gcTime: 0,
+    retry: false,
     refetchInterval: (query) => {
       const status = query.state.data?.status;
-      return status && finished.includes(status) ? false : 8000;
+      return query.state.status === "success" &&
+        status &&
+        !finished.includes(status)
+        ? 8000
+        : false;
     },
   });
 
-  function submitLookup(e: React.FormEvent) {
+  function submitLookup(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const id = orderInput.trim().toUpperCase();
+    const id = (
+      orderInput.routeId === orderId ? orderInput.value : (orderId ?? "")
+    )
+      .trim()
+      .toUpperCase();
     if (!id) return;
-    setGuestPhone(phoneInput.trim() || undefined);
-    navigate({ to: ".", search: { orderId: id } });
+
+    if (!userId) {
+      const phone = phoneInput.trim();
+      if (!phone) return;
+      setProof({ orderId: id, phone, attempt: crypto.randomUUID() });
+    } else if (id === orderId) {
+      void refetch();
+      return;
+    }
+
+    void navigate({ to: ".", search: { orderId: id } });
   }
 
-  if (authLoading || (!!userId && !orderId && mineLoading) || (!!targetId && orderLoading)) {
+  if ((!orderId && mineLoading) || (canLookUp && orderLoading)) {
     return (
-      <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6 sm:py-12">
+      <div
+        className="mx-auto max-w-3xl px-4 py-8 sm:px-6 sm:py-12"
+        role="status"
+        aria-label="Looking up the order"
+      >
         <Skeleton className="h-9 w-48" />
         <Skeleton className="mt-6 h-40 w-full rounded-3xl" />
         <Skeleton className="mt-6 h-64 w-full rounded-2xl" />
@@ -110,32 +203,49 @@ function TrackPage() {
     );
   }
 
-  if (!targetId || isError || !order) {
-    const notFound = !!targetId;
+  if (!canLookUp || isError || !order) {
+    const unavailable = isError || (!orderId && !lookup && mineUnavailable);
+    const notFound = canLookUp && !unavailable;
     return (
       <div className="mx-auto max-w-lg px-4 py-10 sm:py-16">
         <EmptyState
           icon={<PackageSearch className="size-7" />}
-          title={notFound ? "We couldn't find that order" : "Track your order"}
+          title={
+            unavailable
+              ? "Order lookup unavailable"
+              : notFound
+                ? "We couldn't find that order"
+                : "Track your order"
+          }
           description={
-            notFound
-              ? isError
-                ? "Something went wrong while looking it up. Please try again."
-                : "Check the order number, and if you're not signed in, the phone number you ordered with."
-              : userId
-                ? "You haven't placed an order yet. Enter an order number below to look one up."
-                : "Enter your order number and the phone number you ordered with."
+            unavailable
+              ? "Something went wrong while looking up your order. Try again."
+              : notFound
+                ? "Check the order number and the account or phone number you ordered with."
+                : userId
+                  ? "Enter an order number to look it up."
+                  : "Enter your order number and the phone number you ordered with."
           }
         />
-        <form onSubmit={submitLookup} className="mt-6 space-y-4 rounded-2xl border border-border/70 bg-card p-4 shadow-soft">
+        <form
+          onSubmit={submitLookup}
+          className="mt-6 space-y-4 rounded-2xl border border-border/70 bg-card p-4 shadow-soft"
+        >
           <div>
             <Label htmlFor="track-order">Order number</Label>
             <Input
               id="track-order"
               className="mt-1.5"
               placeholder="PC-00042"
-              value={orderInput}
-              onChange={(e) => setOrderInput(e.target.value)}
+              value={
+                orderInput.routeId === orderId
+                  ? orderInput.value
+                  : (orderId ?? "")
+              }
+              onChange={(event) =>
+                setOrderInput({ routeId: orderId, value: event.target.value })
+              }
+              required
               autoComplete="off"
             />
           </div>
@@ -146,7 +256,9 @@ function TrackPage() {
                 id="track-phone"
                 className="mt-1.5"
                 placeholder="+92 300 1234567"
-                inputMode="tel"
+                type="tel"
+                autoComplete="tel"
+                required
                 value={phoneInput}
                 onChange={(e) => setPhoneInput(e.target.value)}
               />
@@ -156,8 +268,12 @@ function TrackPage() {
             <Button type="submit" variant="hero">
               Track order
             </Button>
-            {isError && (
-              <Button type="button" variant="outline" onClick={() => refetch()}>
+            {unavailable && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => (canLookUp ? refetch() : retryMine())}
+              >
                 Retry
               </Button>
             )}
@@ -185,14 +301,18 @@ function TrackPage() {
     <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6 sm:py-12">
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
         <div className="min-w-0">
-          <h1 className="font-display text-2xl leading-tight font-bold sm:text-4xl">Track Order</h1>
+          <h1 className="font-display text-2xl leading-tight font-bold sm:text-4xl">
+            Track Order
+          </h1>
           <p className="mt-1 truncate text-sm text-muted-foreground">
             Order {order.id} · placed {order.placedAt}
           </p>
         </div>
         <span
           className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-bold ${
-            cancelled ? "bg-destructive/15 text-destructive" : "bg-primary-soft text-primary"
+            cancelled
+              ? "bg-destructive/15 text-destructive"
+              : "bg-primary-soft text-primary"
           }`}
         >
           {cancelled ? "Cancelled" : (current?.label ?? "")}
@@ -203,9 +323,14 @@ function TrackPage() {
       <div className="relative mt-6 h-40 overflow-hidden rounded-3xl bg-brand-gradient shadow-soft sm:h-52">
         <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 px-4 text-center">
           <motion.div
-            animate={cancelled || order.status === "delivered" ? {} : { y: [0, -8, 0] }}
+            animate={
+              reducedMotion || cancelled || order.status === "delivered"
+                ? {}
+                : { y: [0, -8, 0] }
+            }
             transition={{ repeat: Infinity, duration: 1.8 }}
             className="glass-strong flex items-center gap-2 rounded-full px-4 py-2 text-sm font-bold"
+            role="status"
           >
             <CurrentIcon className="size-4 text-primary" />
             {cancelled
@@ -215,7 +340,9 @@ function TrackPage() {
                 : (current?.label ?? "")}
           </motion.div>
           {!cancelled && order.status !== "delivered" && (
-            <p className="text-xs font-semibold text-primary-foreground/80">This page updates automatically</p>
+            <p className="text-xs font-semibold text-primary-foreground/80">
+              This page updates automatically
+            </p>
           )}
         </div>
       </div>
@@ -227,24 +354,43 @@ function TrackPage() {
             const done = i <= stepIndex;
             const active = i === stepIndex && order.status !== "delivered";
             return (
-              <div key={s.id} className="grid grid-cols-[auto_minmax(0,1fr)] gap-4">
+              <div
+                key={s.id}
+                className="grid grid-cols-[auto_minmax(0,1fr)] gap-4"
+              >
                 <div className="flex flex-col items-center">
                   <motion.span
-                    animate={active ? { scale: [1, 1.15, 1] } : {}}
-                    transition={{ repeat: active ? Infinity : 0, duration: 1.4 }}
+                    animate={
+                      active && !reducedMotion ? { scale: [1, 1.15, 1] } : {}
+                    }
+                    transition={{
+                      repeat: active ? Infinity : 0,
+                      duration: 1.4,
+                    }}
                     className={`grid size-10 shrink-0 place-items-center rounded-full ${
-                      done ? "bg-primary text-primary-foreground" : "bg-muted text-muted-foreground"
+                      done
+                        ? "bg-primary text-primary-foreground"
+                        : "bg-muted text-muted-foreground"
                     }`}
                   >
                     <s.icon className="size-5" />
                   </motion.span>
                   {i < steps.length - 1 && (
-                    <span className={`w-0.5 flex-1 ${done ? "bg-primary" : "bg-border"}`} style={{ minHeight: 32 }} />
+                    <span
+                      className={`w-0.5 flex-1 ${done ? "bg-primary" : "bg-border"}`}
+                      style={{ minHeight: 32 }}
+                    />
                   )}
                 </div>
                 <div className="pb-8">
-                  <p className={`text-sm font-bold ${done ? "" : "text-muted-foreground"}`}>{s.label}</p>
-                  {active && <p className="mt-0.5 text-xs text-primary">In progress…</p>}
+                  <p
+                    className={`text-sm font-bold ${done ? "" : "text-muted-foreground"}`}
+                  >
+                    {s.label}
+                  </p>
+                  {active && (
+                    <p className="mt-0.5 text-xs text-primary">In progress…</p>
+                  )}
                 </div>
               </div>
             );
@@ -259,17 +405,31 @@ function TrackPage() {
             <MapPin className="size-5" />
           </span>
           <div className="min-w-0">
-            <p className="truncate text-sm font-bold">Need a hand with this order?</p>
-            <p className="truncate text-xs text-muted-foreground">{order.address || "Call or message the store"}</p>
+            <p className="truncate text-sm font-bold">
+              Need a hand with this order?
+            </p>
+            <p className="truncate text-xs text-muted-foreground">
+              {order.address || "Call or message the store"}
+            </p>
           </div>
         </div>
         <div className="flex shrink-0 gap-2">
-          <Button asChild size="icon" variant="outline" aria-label="Call the store">
+          <Button
+            asChild
+            size="icon"
+            variant="outline"
+            aria-label="Call the store"
+          >
             <a href={`tel:${storeInfo.phone}`}>
               <Phone className="size-4" />
             </a>
           </Button>
-          <Button asChild size="icon" variant="hero" aria-label="Message the store on WhatsApp">
+          <Button
+            asChild
+            size="icon"
+            variant="hero"
+            aria-label="Message the store on WhatsApp"
+          >
             <a href={whatsappHref} target="_blank" rel="noreferrer">
               <MessageCircle className="size-4" />
             </a>
@@ -277,22 +437,43 @@ function TrackPage() {
         </div>
       </div>
 
+      <Button asChild variant="outline" className="mt-4">
+        <Link
+          to="/track"
+          search={{ lookup: true }}
+          onClick={() => {
+            setProof(undefined);
+            setPhoneInput("");
+            setOrderInput({ routeId: undefined, value: "" });
+          }}
+        >
+          Track another order
+        </Link>
+      </Button>
+
       {/* Order items recap */}
       <div className="mt-6 rounded-2xl border border-border/70 bg-card p-4 shadow-soft">
         <h2 className="text-sm font-bold">Order Items</h2>
         <ul className="mt-3 space-y-2">
           {order.items.map((it, i) => (
-            <li key={`${it.name}-${i}`} className="flex min-w-0 items-center justify-between gap-2 text-sm">
+            <li
+              key={`${it.name}-${i}`}
+              className="flex min-w-0 items-center justify-between gap-2 text-sm"
+            >
               <span className="min-w-0 truncate text-muted-foreground">
                 {it.qty} × {it.name}
               </span>
-              <span className="shrink-0 font-semibold">{formatPKR(it.price * it.qty)}</span>
+              <span className="shrink-0 font-semibold">
+                {formatPKR(it.price * it.qty)}
+              </span>
             </li>
           ))}
         </ul>
         <div className="mt-3 flex items-center justify-between border-t border-border pt-3 text-sm font-bold">
           <span>Total</span>
-          <span className="font-display text-lg text-primary">{formatPKR(order.total)}</span>
+          <span className="font-display text-lg text-primary">
+            {formatPKR(order.total)}
+          </span>
         </div>
       </div>
     </div>

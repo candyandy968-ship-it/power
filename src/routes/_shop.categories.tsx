@@ -1,7 +1,16 @@
 import { useQuery } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Beef, Boxes, Croissant, CupSoda, IceCreamCone, Pizza, ArrowRight } from "lucide-react";
-import { PageHeader } from "@/components/shared/Primitives";
+import {
+  Beef,
+  Boxes,
+  Croissant,
+  CupSoda,
+  IceCreamCone,
+  Pizza,
+  ArrowRight,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { EmptyState, PageHeader } from "@/components/shared/Primitives";
 import { fetchCategories } from "@/lib/api";
 
 export const Route = createFileRoute("/_shop/categories")({
@@ -16,7 +25,8 @@ export const Route = createFileRoute("/_shop/categories")({
       { property: "og:title", content: "Menu Categories — PINDI CRUST" },
       {
         property: "og:description",
-        content: "Six ways to fall in love with the hearth. Browse every Pindi Crust category.",
+        content:
+          "Six ways to fall in love with the hearth. Browse every Pindi Crust category.",
       },
     ],
   }),
@@ -26,7 +36,12 @@ export const Route = createFileRoute("/_shop/categories")({
 const iconMap = { Pizza, Beef, Croissant, IceCreamCone, CupSoda, Boxes };
 
 function CategoriesPage() {
-  const { data: categories = [], isLoading: loading } = useQuery({
+  const {
+    data: categories = [],
+    isLoading: loading,
+    isError,
+    refetch,
+  } = useQuery({
     queryKey: ["categories"],
     queryFn: fetchCategories,
   });
@@ -37,13 +52,36 @@ function CategoriesPage() {
         title="Explore Categories"
         subtitle="Every corner of the Pindi Crust hearth, organised."
       />
+      {isError && (
+        <div className="mt-8">
+          <EmptyState
+            icon={<Boxes className="size-7" />}
+            title="Categories unavailable"
+            description="We couldn’t load the menu categories."
+            action={
+              <Button variant="outline" onClick={() => refetch()}>
+                Retry categories
+              </Button>
+            }
+          />
+        </div>
+      )}
+      {!loading && !isError && categories.length === 0 && (
+        <div className="mt-8">
+          <EmptyState
+            icon={<Boxes className="size-7" />}
+            title="No categories available"
+            description="The menu has no published categories."
+          />
+        </div>
+      )}
       <div className="mt-8 grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3">
         {loading
           ? Array.from({ length: 6 }).map((_, i) => (
               <div key={i} className="skeleton-shimmer h-52 rounded-3xl" />
             ))
           : categories.map((c) => {
-              const Icon = iconMap[c.icon as keyof typeof iconMap];
+              const Icon = iconMap[c.icon as keyof typeof iconMap] ?? Boxes;
               return (
                 <Link
                   key={c.id}
@@ -68,7 +106,9 @@ function CategoriesPage() {
                       <h2 className="font-display truncate text-base leading-tight font-bold text-cream sm:text-xl">
                         {c.name}
                       </h2>
-                      <p className="text-[11px] text-cream/70">{c.count} items</p>
+                      <p className="text-[11px] text-cream/70">
+                        {c.count} items
+                      </p>
                     </div>
                     <ArrowRight className="size-5 shrink-0 text-cream transition-transform group-hover:translate-x-1" />
                   </div>

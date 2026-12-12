@@ -28,51 +28,96 @@ type AuthState = {
   /** True until the initial session check has finished. Gate any
    *  auth-sensitive UI (e.g. the /admin guard) on this being false. */
   isLoading: boolean;
+  profileUnavailable: boolean;
   /** Call once at app startup. Returns an unsubscribe function. */
   init: () => () => void;
   signOut: () => Promise<void>;
-  /** Internal — applies a freshly-fetched profile (or clears to guest). */
-  _applyProfile: (profile: Profile | null) => void;
+  /** Internal — applies a freshly-fetched profile for the current identity. */
+  _applyProfile: (profile: Profile) => void;
 };
 
-const guestState = { role: "guest" as Role, name: "Guest", email: "", userId: null };
+const guestState = {
+  role: "guest" as Role,
+  name: "Guest",
+  email: "",
+  userId: null,
+};
 
 export const useAuth = create<AuthState>()((set, get) => ({
   ...guestState,
   isLoading: true,
+  profileUnavailable: false,
 
   _applyProfile: (profile) => {
-    if (!profile) {
-      set({ ...guestState, isLoading: false });
-      return;
-    }
+    if (profile.id !== get().userId) return;
     set({
       role: profile.role,
       name: profile.name || profile.email,
       email: profile.email,
-      userId: profile.id,
-      isLoading: false,
     });
   },
 
   init: () => {
-    fetchMyProfile()
-      .then((profile) => get()._applyProfile(profile))
-      .catch(() => get()._applyProfile(null));
+    let generation = 0;
+    let pending: ReturnType<typeof setTimeout> | undefined;
 
-    const { data: subscription } = supabase.auth.onAuthStateChange(() => {
-      fetchMyProfile()
-        .then((profile) => get()._applyProfile(profile))
-        .catch(() => get()._applyProfile(null));
+    const { data } = supabase.auth.onAuthStateChange((_event, session) => {
+      const request = ++generation;
+      clearTimeout(pending);
+
+      if (!session) {
+        set({ ...guestState, isLoading: false, profileUnavailable: false });
+        return;
+      }
+
+      const userId = session.user.id;
+      if (get().userId !== userId) {
+        set({
+          ...guestState,
+          isLoading: true,
+          profileUnavailable: false,
+        });
+      }
+
+      // Supabase invokes listeners while holding its auth lock.
+      pending = setTimeout(async () => {
+        try {
+          const profile = await fetchMyProfile();
+          if (request !== generation) return;
+
+          if (profile?.id !== userId) throw new Error("Profile unavailable");
+          set({
+            userId,
+            role: profile.role,
+            name: profile.name || profile.email,
+            email: profile.email,
+            isLoading: false,
+            profileUnavailable: false,
+          });
+        } catch {
+          if (request !== generation) return;
+
+          set({
+            ...guestState,
+            isLoading: false,
+            profileUnavailable: true,
+          });
+        }
+      }, 0);
     });
 
-    return () => subscription.subscription.unsubscribe();
+    return () => {
+      generation++;
+      clearTimeout(pending);
+      data.subscription.unsubscribe();
+    };
   },
 
   signOut: async () => {
     await signOutUser();
-    set({ ...guestState, isLoading: false });
+    set({ ...guestState, isLoading: false, profileUnavailable: false });
   },
 }));
 
-export const isStaff = (role: Role) => role === "admin" || role === "manager" || role === "developer";
+export const isStaff = (role: Role) =>
+  role === "admin" || role === "manager" || role === "developer";

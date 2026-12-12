@@ -20,17 +20,23 @@ export interface ReceiptProps {
     tax?: number;
   };
   className?: string;
+  showBack?: boolean;
 }
 
-const Divider = () => <hr className="border-t border-dashed border-black/80 my-2" />;
+const Divider = () => (
+  <hr className="border-t border-dashed border-black/80 my-2" />
+);
 
-export function Receipt({ order, className }: ReceiptProps) {
+export function Receipt({ order, className, showBack = true }: ReceiptProps) {
   const subtotal =
-    order.subtotal ?? order.items.reduce((sum, item) => sum + item.qty * item.price, 0);
+    order.subtotal ??
+    order.items.reduce((sum, item) => sum + item.qty * item.price, 0);
 
   const paymentLabel =
     order.payment === "cod"
-      ? "Cash on Delivery"
+      ? order.type === "pickup"
+        ? "Cash"
+        : "Cash on Delivery"
       : order.payment === "easypaisa"
         ? "EasyPaisa"
         : order.payment === "jazzcash"
@@ -40,21 +46,28 @@ export function Receipt({ order, className }: ReceiptProps) {
   const orderType = order.type === "pickup" ? "Pickup" : "Delivery";
 
   return (
-    <div className={cn("min-h-screen bg-surface-container flex flex-col items-center py-6 px-4", className)}>
+    <div
+      className={cn(
+        "min-h-screen bg-surface-container flex flex-col items-center py-6 px-4",
+        className,
+      )}
+    >
       {/* ── Header bar ── */}
       <div className="flex items-center justify-between w-full max-w-xs mb-4 print:hidden">
-        <button
-          type="button"
-          onClick={() => window.history.back()}
-          className="inline-flex items-center gap-1.5 rounded-full bg-card px-3 py-1.5 text-xs font-medium text-foreground shadow-soft border border-border hover:bg-muted transition-all duration-200 active:scale-95"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          Back
-        </button>
+        {showBack && (
+          <button
+            type="button"
+            onClick={() => window.history.back()}
+            className="inline-flex items-center gap-1.5 rounded-full bg-card px-3 py-1.5 text-xs font-medium text-foreground shadow-soft border border-border hover:bg-muted transition-all duration-200 active:scale-95"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Back
+          </button>
+        )}
         <button
           type="button"
           onClick={() => window.print()}
-          className="inline-flex items-center gap-1.5 rounded-full bg-card px-3 py-1.5 text-xs font-medium text-foreground shadow-soft border border-border hover:bg-muted transition-all duration-200 active:scale-95"
+          className="ml-auto inline-flex items-center gap-1.5 rounded-full bg-card px-3 py-1.5 text-xs font-medium text-foreground shadow-soft border border-border hover:bg-muted transition-all duration-200 active:scale-95"
         >
           <Printer className="h-3.5 w-3.5" />
           Print
@@ -138,9 +151,7 @@ export function Receipt({ order, className }: ReceiptProps) {
                 <span className="flex-1 pr-2 break-words leading-snug">
                   {item.name}
                 </span>
-                <span className="w-8 text-center shrink-0">
-                  {item.qty}
-                </span>
+                <span className="w-8 text-center shrink-0">{item.qty}</span>
                 <span className="text-right w-16 shrink-0">
                   {formatPKR(lineTotal)}
                 </span>
@@ -190,9 +201,7 @@ export function Receipt({ order, className }: ReceiptProps) {
         {/* Footer */}
         <div className="text-center text-[10px] leading-snug mt-1">
           <div className="font-semibold">Thank you for your order!</div>
-          <div className="text-black/50 mt-1">
-            Questions? WhatsApp us
-          </div>
+          <div className="text-black/50 mt-1">Questions? WhatsApp us</div>
           <div className="text-black/50">+923358401426</div>
         </div>
 
