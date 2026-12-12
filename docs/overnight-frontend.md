@@ -22,10 +22,18 @@ The root app on `overnight/frontend` started from `e9faf0c`. The nested `theapp/
 
 - Guest tracking waits for phone proof and sends it only with the existing tracking RPC. The React Query key uses a random attempt ID. Missing results and service failures are distinct, unsuccessful lookups stop polling, and guest tracking omits customer details. The deployed RPC projection and rate limits still need backend verification.
 - Receipt queries are separate from tracking and scoped to the signed-in identity and role. Guest receipts wait for BE-03's approved proof/projection. The signed-in receipt uses the persisted snapshot and the Karachi business timezone.
-- Files changed in `Separate guest tracking from receipt access`: `src/routes/_shop.{track,receipt}.tsx`. Changed-file ESLint and `git diff --check` passed. Three frontend TypeScript diagnostics were resolved.
+- Files changed in `bbf9b2b` (`Separate guest tracking from receipt access`): `src/routes/_shop.{track,receipt}.tsx`. Changed-file ESLint and `git diff --check` passed. Three frontend TypeScript diagnostics were resolved.
 - Mobile Chromium passed fixture coverage for missing and rejected guest proof, RPC outage, successful terminal tracking, another-order reset, guest receipt denial, and owner receipt access.
+
+## FE-02 — POS recording
+
+- POS now describes payment as manually collected and recorded, protects the pending sale from repeated submission and cart edits, and requires a valid placement response. The confirmation includes returned totals and submitted quantities. It omits stale catalog prices. The shared receipt labels pickup COD as Cash.
+- Files changed in `Record POS sales without claiming a payment charge`: `src/routes/{admin.pos,_shop.checkout}.tsx`, `src/components/shared/Receipt.tsx`, and `src/lib/pricing.ts`. Changed-file ESLint and `git diff --check` passed.
+- Mobile Chromium passed manager POS coverage for manual EasyPaisa, an incomplete placement response, returned totals and starting a new sale. No wallet or order request reached the configured service.
 
 ## Remaining dependencies
 
 - FE-01 sign-off needs an approved BE-02 role matrix, backend access and audit verification, and QA-02 actor/cache coverage.
 - FE-08 needs approved operations requirements and BE-09 contracts for Kitchen and Inventory, plus agreed scope and shared settings for general Settings. The repository has no approved stock model or kitchen queue/transition contract. Store Settings is a separate existing route.
+
+- Public read-only catalog requests to the configured Supabase host both stopped at proxy CONNECT 403. Database behavior is still unverified.

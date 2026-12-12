@@ -22,7 +22,7 @@ import {
 } from "@/components/ui/form";
 import { cartSubtotal, useCart } from "@/store/cart";
 import { formatPKR } from "@/lib/format";
-import { TAX_RATE, computeTotals } from "@/lib/pricing";
+import { TAX_RATE, computeTotals, hasConfirmedPlacement } from "@/lib/pricing";
 import { storeInfo } from "@/lib/store-config";
 import {
   cartToOrderLines,
@@ -219,17 +219,7 @@ function CheckoutFormPage({ userId }: { userId: string | null }) {
       if (useAuth.getState().userId !== userId || useAuth.getState().isLoading)
         return;
 
-      if (
-        typeof placed.orderNumber !== "string" ||
-        !placed.orderNumber.trim() ||
-        ![
-          placed.subtotal,
-          placed.discount,
-          placed.deliveryFee,
-          placed.tax,
-          placed.total,
-        ].every((amount) => Number.isFinite(amount) && amount >= 0)
-      ) {
+      if (!hasConfirmedPlacement(placed)) {
         toast.error(
           "We couldn’t confirm the order details. Check with the store before placing another order.",
         );
