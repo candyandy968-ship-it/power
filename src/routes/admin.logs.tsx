@@ -14,7 +14,8 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { fetchActivityLogs, logActivity, type ActivityLog } from "@/lib/api";
+import { fetchActivityLogs, logActivity } from "@/lib/api";
+import { downloadReportCsv } from "@/lib/report-export";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/admin/logs")({
@@ -23,11 +24,15 @@ export const Route = createFileRoute("/admin/logs")({
       { title: "Activity Logs — PINDI CRUST Admin" },
       {
         name: "description",
-        content: "Audit trail of every staff action across the PINDI CRUST console.",
+        content:
+          "Audit trail of every staff action across the PINDI CRUST console.",
       },
       { name: "robots", content: "noindex" },
       { property: "og:title", content: "Activity Logs — PINDI CRUST Admin" },
-      { property: "og:description", content: "Full audit trail of staff activity." },
+      {
+        property: "og:description",
+        content: "Full audit trail of staff activity.",
+      },
     ],
   }),
   component: LogsPage,
@@ -53,22 +58,15 @@ function formatTime(iso: string) {
   });
 }
 
-function toCsv(rows: ActivityLog[]) {
-  const esc = (v: string) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  const header = ["Time", "Actor", "Action", "Module", "Target", "Level"];
-  const body = rows.map((l) =>
-    [new Date(l.created_at).toISOString(), l.actor_name, l.action, l.module, l.target, l.level]
-      .map(esc)
-      .join(","),
-  );
-  return [header.join(","), ...body].join("\n");
-}
-
 function LogsPage() {
   const [q, setQ] = useState("");
   const [level, setLevel] = useState("all");
 
-  const { data: logs = [], isLoading, isError } = useQuery({
+  const {
+    data: logs = [],
+    isLoading,
+    isError,
+  } = useQuery({
     queryKey: ["activity-logs"],
     queryFn: () => fetchActivityLogs(200),
     refetchInterval: 30_000,
@@ -91,25 +89,40 @@ function LogsPage() {
       toast.error("Nothing to export");
       return;
     }
-    const blob = new Blob([toCsv(filtered)], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `activity-logs-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
-    toast.success("Audit log exported");
+    const headers = ["Time", "Actor", "Action", "Module", "Target", "Level"];
+    const rows = filtered.map((log) => [
+      log.created_at,
+      log.actor_name,
+      log.action,
+      log.module,
+      log.target,
+      log.level,
+    ]);
     try {
-      await logActivity(`Exported ${filtered.length} activity log rows`, "", "logs", "info");
+      downloadReportCsv(
+        { headers, rows },
+        `activity-logs-${new Date().toISOString().slice(0, 10)}.csv`,
+      );
     } catch {
-      /* export already succeeded; logging is best-effort */
+      toast.error("Couldn’t start the CSV download.");
+      return;
+    }
+    try {
+      await logActivity(
+        `Exported ${filtered.length} activity log rows`,
+        "",
+        "logs",
+        "info",
+      );
+    } catch {
+      toast.error("The audit service could not record this export request.");
     }
   };
 
   return (
     <AdminPage
       title="Activity Logs"
-      subtitle="Every privileged action is recorded with actor, target and timestamp."
+      subtitle="Activity entries available from the audit service."
       action={
         <Button variant="outline" className="gap-1.5" onClick={handleExport}>
           <Download className="size-4" /> Export CSV
@@ -143,7 +156,10 @@ function LogsPage() {
       {isLoading ? (
         <ul className="mt-4 space-y-2">
           {Array.from({ length: 6 }).map((_, i) => (
-            <li key={i} className="h-[72px] animate-pulse rounded-2xl border border-border bg-muted/40" />
+            <li
+              key={i}
+              className="h-[72px] animate-pulse rounded-2xl border border-border bg-muted/40"
+            />
           ))}
         </ul>
       ) : isError ? (
@@ -181,7 +197,8 @@ function LogsPage() {
                 <p className="text-sm font-semibold text-pretty">{l.action}</p>
                 <p className="mt-0.5 truncate text-xs text-muted-foreground">
                   {l.actor_name} · {l.module}
-                  {l.target ? ` · ${l.target.slice(0, 8)}` : ""} · {formatTime(l.created_at)}
+                  {l.target ? ` · ${l.target.slice(0, 8)}` : ""} ·{" "}
+                  {formatTime(l.created_at)}
                 </p>
               </div>
             </li>
