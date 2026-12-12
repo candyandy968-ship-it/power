@@ -5,14 +5,20 @@ import { AnimatePresence, motion } from "motion/react";
 import { ArrowRight, ShoppingBag, UtensilsCrossed } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/shared/Primitives";
-import { ProductCard, ProductCardSkeleton } from "@/components/customer/ProductCard";
+import {
+  ProductCard,
+  ProductCardSkeleton,
+} from "@/components/customer/ProductCard";
 import { formatPKR } from "@/lib/format";
 import { fetchCategories, fetchProducts } from "@/lib/api";
 import { cartCount, cartSubtotal, useCart } from "@/store/cart";
 import { useHydrated } from "@/hooks/use-hydrated";
 import { cn } from "@/lib/utils";
 
-type MenuSearch = { category: string | undefined; sort: "popularity" | "price" | "spice" | undefined };
+type MenuSearch = {
+  category: string | undefined;
+  sort: "popularity" | "price" | "spice" | undefined;
+};
 
 export const Route = createFileRoute("/_shop/menu")({
   validateSearch: (search: Record<string, unknown>): MenuSearch => {
@@ -21,7 +27,9 @@ export const Route = createFileRoute("/_shop/menu")({
     return {
       category: typeof rawCategory === "string" ? rawCategory : undefined,
       sort:
-        rawSort === "price" || rawSort === "spice" || rawSort === "popularity" ? rawSort : undefined,
+        rawSort === "price" || rawSort === "spice" || rawSort === "popularity"
+          ? rawSort
+          : undefined,
     };
   },
 
@@ -36,7 +44,8 @@ export const Route = createFileRoute("/_shop/menu")({
       { property: "og:title", content: "Artisanal Menu — PINDI CRUST" },
       {
         property: "og:description",
-        content: "Savor the crunch of hearth-baked perfection. Browse the full menu and order online.",
+        content:
+          "Savor the crunch of hearth-baked perfection. Browse the full menu and order online.",
       },
     ],
   }),
@@ -46,8 +55,17 @@ export const Route = createFileRoute("/_shop/menu")({
 function MenuPage() {
   const { category, sort = "popularity" } = Route.useSearch();
   const navigate = Route.useNavigate();
-  const { data: categories = [] } = useQuery({ queryKey: ["categories"], queryFn: fetchCategories });
-  const { data: products = [], isLoading: loading } = useQuery({
+  const {
+    data: categories = [],
+    isError: categoriesUnavailable,
+    refetch: retryCategories,
+  } = useQuery({ queryKey: ["categories"], queryFn: fetchCategories });
+  const {
+    data: products = [],
+    isLoading: loading,
+    isError: menuUnavailable,
+    refetch: retryProducts,
+  } = useQuery({
     queryKey: ["products"],
     queryFn: fetchProducts,
   });
@@ -55,14 +73,20 @@ function MenuPage() {
   const lines = useCart((s) => s.lines);
 
   const list = useMemo(() => {
-    let items = category ? products.filter((p) => p.category === category) : products;
+    let items = category
+      ? products.filter((p) => p.category === category)
+      : products;
     items = [...items];
     if (sort === "price") items.sort((a, b) => a.price - b.price);
     else if (sort === "spice")
-      items.sort((a, b) => Number(b.badges.includes("spicy")) - Number(a.badges.includes("spicy")));
+      items.sort(
+        (a, b) =>
+          Number(b.badges.includes("spicy")) -
+          Number(a.badges.includes("spicy")),
+      );
     else items.sort((a, b) => b.reviewCount - a.reviewCount);
     return items;
-  }, [category, sort]);
+  }, [products, category, sort]);
 
   const count = hydrated ? cartCount(lines) : 0;
 
@@ -72,15 +96,24 @@ function MenuPage() {
         {/* Sidebar categories (desktop) */}
         <aside className="hidden lg:block">
           <div className="sticky top-24">
-            <h2 className="font-display text-xl font-bold text-primary">Categories</h2>
-            <p className="text-xs text-muted-foreground">Handpicked selection</p>
+            <h2 className="font-display text-xl font-bold text-primary">
+              Categories
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              Handpicked selection
+            </p>
             <ul className="mt-5 space-y-1">
               <li>
                 <button
-                  onClick={() => navigate({ to: ".", search: { category: undefined, sort } })}
+                  aria-pressed={!category}
+                  onClick={() =>
+                    navigate({ to: ".", search: { category: undefined, sort } })
+                  }
                   className={cn(
                     "w-full rounded-xl px-3.5 py-2.5 text-left text-sm font-semibold transition-colors",
-                    !category ? "bg-primary text-primary-foreground" : "hover:bg-muted",
+                    !category
+                      ? "bg-primary text-primary-foreground"
+                      : "hover:bg-muted",
                   )}
                 >
                   All Items
@@ -89,10 +122,15 @@ function MenuPage() {
               {categories.map((c) => (
                 <li key={c.id}>
                   <button
-                    onClick={() => navigate({ to: ".", search: { category: c.slug, sort } })}
+                    aria-pressed={category === c.slug}
+                    onClick={() =>
+                      navigate({ to: ".", search: { category: c.slug, sort } })
+                    }
                     className={cn(
                       "w-full rounded-xl px-3.5 py-2.5 text-left text-sm font-semibold transition-colors",
-                      category === c.slug ? "bg-primary text-primary-foreground" : "hover:bg-muted",
+                      category === c.slug
+                        ? "bg-primary text-primary-foreground"
+                        : "hover:bg-muted",
                     )}
                   >
                     {c.name}
@@ -117,31 +155,58 @@ function MenuPage() {
 
           {/* Mobile category chips */}
           <div className="no-scrollbar mt-5 flex gap-2 overflow-x-auto pb-1 lg:hidden">
-            <Chip active={!category} onClick={() => navigate({ to: ".", search: { category: undefined, sort } })}>
+            <Chip
+              active={!category}
+              onClick={() =>
+                navigate({ to: ".", search: { category: undefined, sort } })
+              }
+            >
               All
             </Chip>
             {categories.map((c) => (
               <Chip
                 key={c.id}
                 active={category === c.slug}
-                onClick={() => navigate({ to: ".", search: { category: c.slug, sort } })}
+                onClick={() =>
+                  navigate({ to: ".", search: { category: c.slug, sort } })
+                }
               >
                 {c.name}
               </Chip>
             ))}
           </div>
 
+          {categoriesUnavailable && (
+            <p className="mt-4 text-sm text-muted-foreground" role="status">
+              Category filters are unavailable.{" "}
+              <button
+                type="button"
+                className="font-semibold text-primary underline"
+                onClick={() => retryCategories()}
+              >
+                Retry filters
+              </button>
+            </p>
+          )}
+
           {/* Sort */}
           <div className="mt-4 flex items-center gap-2">
-            <span className="text-xs font-semibold text-muted-foreground">Sort by</span>
+            <span className="text-xs font-semibold text-muted-foreground">
+              Sort by
+            </span>
             <div className="flex gap-1 rounded-full bg-muted p-1">
               {(["popularity", "price", "spice"] as const).map((s) => (
                 <button
                   key={s}
-                  onClick={() => navigate({ to: ".", search: { category, sort: s } })}
+                  aria-pressed={sort === s}
+                  onClick={() =>
+                    navigate({ to: ".", search: { category, sort: s } })
+                  }
                   className={cn(
                     "rounded-full px-3 py-1.5 text-xs font-semibold capitalize transition-colors",
-                    sort === s ? "bg-card text-primary shadow-soft" : "text-muted-foreground",
+                    sort === s
+                      ? "bg-card text-primary shadow-soft"
+                      : "text-muted-foreground",
                   )}
                 >
                   {s}
@@ -150,14 +215,35 @@ function MenuPage() {
             </div>
           </div>
 
-          {/* Grid — 3 across on mobile portrait */}
-          <div className="mt-6 grid grid-cols-3 gap-2.5 sm:gap-4 lg:grid-cols-3 xl:grid-cols-4">
-            {loading
-              ? Array.from({ length: 9 }).map((_, i) => <ProductCardSkeleton key={i} />)
-              : list.map((p, i) => <ProductCard key={p.id} product={p} index={i} />)}
-          </div>
+          {menuUnavailable ? (
+            <div className="mt-8">
+              <EmptyState
+                icon={<UtensilsCrossed className="size-7" />}
+                title="Menu unavailable"
+                description="We couldn’t load the menu. Try again."
+                action={
+                  <Button variant="outline" onClick={() => retryProducts()}>
+                    Retry menu
+                  </Button>
+                }
+              />
+            </div>
+          ) : (
+            <div
+              className="mt-6 grid grid-cols-2 gap-2.5 sm:grid-cols-3 sm:gap-4 xl:grid-cols-4"
+              aria-busy={loading}
+            >
+              {loading
+                ? Array.from({ length: 9 }).map((_, i) => (
+                    <ProductCardSkeleton key={i} />
+                  ))
+                : list.map((p, i) => (
+                    <ProductCard key={p.id} product={p} index={i} />
+                  ))}
+            </div>
+          )}
 
-          {!loading && list.length === 0 && (
+          {!menuUnavailable && !loading && list.length === 0 && (
             <div className="mt-8">
               <EmptyState
                 icon={<UtensilsCrossed className="size-7" />}
@@ -165,7 +251,13 @@ function MenuPage() {
                 description="We're firing up new items for this category. Try another one in the meantime."
                 action={
                   <Button asChild variant="hero">
-                    <Link to="/menu" search={{ category: undefined, sort: "popularity" as const }}>
+                    <Link
+                      to="/menu"
+                      search={{
+                        category: undefined,
+                        sort: "popularity" as const,
+                      }}
+                    >
                       Browse everything
                     </Link>
                   </Button>
@@ -190,7 +282,9 @@ function MenuPage() {
                 <ShoppingBag className="size-5" />
               </span>
               <div className="min-w-0 flex-1">
-                <p className="truncate text-xs font-semibold">{count} items added</p>
+                <p className="truncate text-xs font-semibold">
+                  {count} items added
+                </p>
                 <p className="font-display truncate text-base font-bold text-primary">
                   {formatPKR(cartSubtotal(lines))}
                 </p>
@@ -219,6 +313,7 @@ function Chip({
 }) {
   return (
     <button
+      aria-pressed={active}
       onClick={onClick}
       className={cn(
         "shrink-0 rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors",

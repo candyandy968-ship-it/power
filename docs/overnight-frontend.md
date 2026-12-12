@@ -48,8 +48,15 @@ The root app on `overnight/frontend` started from `e9faf0c`. The nested `theapp/
 
 - Recovery now shows an unavailable page pending BE-05. Removed Google and Apple demo controls. Sign-in and registration labels point to the inputs and submit only after hydration.
 - Profile distinguishes account and statistics read failures, keeps profile edits through refreshes, and reports sign-out according to the local session outcome. Address and notification reads are keyed by identity. Notifications wait for a refreshed stored read state. Address updates wait for a read-back and refresh after an interrupted default change.
-- Files changed in `Remove simulated recovery and verify saved account changes`: `src/routes/{login,register,forgot-password}.tsx` and `src/routes/_shop.{addresses,notifications,profile}.tsx`. Changed-file ESLint and `git diff --check` passed.
+- Files changed in `a3a0d71` (`Remove simulated recovery and verify saved account changes`): `src/routes/{login,register,forgot-password}.tsx` and `src/routes/_shop.{addresses,notifications,profile}.tsx`. Changed-file ESLint and `git diff --check` passed.
 - Mobile Chromium passed accessible sign-in/registration controls, authentication rejection, unavailable recovery, notification error/retry, partial default-address failure, unavailable statistics, sign-out error feedback and private-address removal after sign-out. Atomic default selection is still BE-07 work.
+
+## FE-05 — Storefront catalog and favorites
+
+- Menu updates when product results arrive, distinguishes service failure from a valid empty list, and supports retry. Search honors category-only navigation. Category surfaces fall back to a safe icon for unknown values.
+- Favorites are available on narrow screens and sale cards. The persisted preference migration drops the two legacy fixture IDs and preserves saved catalog IDs. Product detail distinguishes a missing dish from an upstream error and resets product-specific selection when navigating between dishes.
+- Files changed in `Repair storefront catalog loading and favorites`: `src/routes/_shop.{index,menu,search,categories,favorites,product.$slug}.tsx`, `src/components/customer/ProductCard.tsx`, and `src/store/prefs.ts`. Changed-file ESLint and `git diff --check` passed. Root TypeScript retained five pre-existing diagnostics in shared/backend files and the root boundary.
+- Mobile Chromium passed menu outage/retry, delayed hydration, quick-add, mobile favorites, migration, category fallback and category/search filtering. Isolated SSR returned HTTP 200 for a listed product, 404 for a missing product, and 500 with the product-unavailable view for a failed upstream read.
 
 ## Remaining dependencies
 

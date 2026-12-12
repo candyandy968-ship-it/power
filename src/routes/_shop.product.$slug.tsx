@@ -1,16 +1,14 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { createFileRoute, Link, notFound } from "@tanstack/react-router";
+import {
+  createFileRoute,
+  Link,
+  notFound,
+  useRouter,
+} from "@tanstack/react-router";
 import { motion } from "motion/react";
 import { toast } from "sonner";
-import {
-  ChevronRight,
-  Flame,
-
-  ShoppingBag,
-  Star,
-  Zap,
-} from "lucide-react";
+import { ChevronRight, Flame, ShoppingBag, Star, Zap } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -19,7 +17,12 @@ import { ProductCard } from "@/components/customer/ProductCard";
 import { QuantityStepper } from "@/components/customer/QuantityStepper";
 import { formatPKR } from "@/lib/format";
 import type { AddOn, Product } from "@/lib/types";
-import { fetchAddOns, fetchProductBySlug, fetchProductReviews, fetchProducts } from "@/lib/api";
+import {
+  fetchAddOns,
+  fetchProductBySlug,
+  fetchProductReviews,
+  fetchProducts,
+} from "@/lib/api";
 import { useCart } from "@/store/cart";
 
 const badgeLabel: Record<string, string> = {
@@ -47,7 +50,10 @@ export const Route = createFileRoute("/_shop/product/$slug")({
             ? `${product.short} Order ${product.name} online from PINDI CRUST for hot, hearth-baked delivery.`
             : "Discover our artisanal menu at PINDI CRUST.",
         },
-        { property: "og:title", content: `${product ? product.name : "Product"} — PINDI CRUST` },
+        {
+          property: "og:title",
+          content: `${product ? product.name : "Product"} — PINDI CRUST`,
+        },
         {
           property: "og:description",
           content: product?.short ?? "Premium wood-fired food, delivered hot.",
@@ -63,26 +69,83 @@ export const Route = createFileRoute("/_shop/product/$slug")({
         description="It may have been retired from our hearth. Explore the rest of the menu instead."
         action={
           <Button asChild variant="hero">
-            <Link to="/menu" search={{ category: undefined, sort: "popularity" as const }}>Back to Menu</Link>
+            <Link
+              to="/menu"
+              search={{ category: undefined, sort: "popularity" as const }}
+            >
+              Back to Menu
+            </Link>
           </Button>
         }
       />
     </div>
   ),
+  errorComponent: ProductUnavailable,
   component: ProductDetailPage,
 });
 
+function ProductUnavailable({ reset }: { reset: () => void }) {
+  const router = useRouter();
+  return (
+    <div className="mx-auto max-w-2xl px-4 py-16">
+      <EmptyState
+        icon={<Flame className="size-7" />}
+        title="Dish details unavailable"
+        description="We couldn’t load this dish from the menu."
+        action={
+          <div className="flex flex-wrap justify-center gap-2">
+            <Button
+              variant="outline"
+              onClick={async () => {
+                await router.invalidate();
+                reset();
+              }}
+            >
+              Retry
+            </Button>
+            <Button asChild variant="hero">
+              <Link
+                to="/menu"
+                search={{ category: undefined, sort: "popularity" }}
+              >
+                Back to Menu
+              </Link>
+            </Button>
+          </div>
+        }
+      />
+    </div>
+  );
+}
+
 function ProductDetailPage() {
-  const { product } = Route.useLoaderData() as { product: Product };
+  const { product } = Route.useLoaderData();
+  return <ProductDetail key={product.id} product={product} />;
+}
+
+function ProductDetail({ product }: { product: Product }) {
   const add = useCart((s) => s.add);
   const navigate = Route.useNavigate();
   const [activeImg, setActiveImg] = useState(0);
   const [qty, setQty] = useState(1);
   const [selected, setSelected] = useState<Record<string, boolean>>({});
 
-  const { data: allAddOns = [] } = useQuery({ queryKey: ["add_ons"], queryFn: fetchAddOns });
-  const { data: allProducts = [] } = useQuery({ queryKey: ["products"], queryFn: fetchProducts });
-  const { data: productReviews = [] } = useQuery({
+  const {
+    data: allAddOns = [],
+    isLoading: loadingAddOns,
+    isError: addOnsUnavailable,
+    refetch: retryAddOns,
+  } = useQuery({ queryKey: ["add_ons"], queryFn: fetchAddOns });
+  const { data: allProducts = [] } = useQuery({
+    queryKey: ["products"],
+    queryFn: fetchProducts,
+  });
+  const {
+    data: productReviews = [],
+    isLoading: loadingReviews,
+    isError: reviewsUnavailable,
+    refetch: retryReviews,
+  } = useQuery({
     queryKey: ["reviews", "product", product.name],
     queryFn: () => fetchProductReviews(product.name),
   });
@@ -97,14 +160,20 @@ function ProductDetailPage() {
   }, [allAddOns]);
 
   const chosenAddOns = allAddOns.filter((a) => selected[a.id]);
+  const mainImage = product.gallery[activeImg] ?? product.image;
   const related = allProducts
     .filter((p) => p.category === product.category && p.id !== product.id)
     .slice(0, 3);
 
-  const unitPrice = product.price + chosenAddOns.reduce((s, a) => s + a.price, 0);
+  const unitPrice =
+    product.price + chosenAddOns.reduce((s, a) => s + a.price, 0);
 
   function handleAdd() {
-    add(product, qty, chosenAddOns.map((a) => ({ id: a.id, name: a.name, price: a.price })));
+    add(
+      product,
+      qty,
+      chosenAddOns.map((a) => ({ id: a.id, name: a.name, price: a.price })),
+    );
     toast.success(`${product.name} added to cart`);
   }
 
@@ -116,27 +185,35 @@ function ProductDetailPage() {
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-10">
       <nav className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
-        <Link to="/menu" search={{ category: undefined, sort: "popularity" as const }} className="shrink-0 hover:text-primary">
+        <Link
+          to="/menu"
+          search={{ category: undefined, sort: "popularity" as const }}
+          className="shrink-0 hover:text-primary"
+        >
           Menu
         </Link>
         <ChevronRight className="size-3 shrink-0" />
-        <span className="truncate font-semibold text-foreground">{product.name}</span>
+        <span className="truncate font-semibold text-foreground">
+          {product.name}
+        </span>
       </nav>
 
       <div className="mt-4 grid gap-8 lg:grid-cols-2 lg:gap-12">
         {/* Gallery */}
         <div>
           <div className="aspect-square overflow-hidden rounded-3xl border border-border/70 bg-card shadow-soft">
-            <motion.img
-              key={activeImg}
-              initial={{ opacity: 0.4 }}
-              animate={{ opacity: 1 }}
-              src={product.gallery[activeImg] ?? product.image}
-              alt={product.name}
-              width={900}
-              height={900}
-              className="size-full object-cover"
-            />
+            {mainImage && (
+              <motion.img
+                key={activeImg}
+                initial={{ opacity: 0.4 }}
+                animate={{ opacity: 1 }}
+                src={mainImage}
+                alt={product.name}
+                width={900}
+                height={900}
+                className="size-full object-cover"
+              />
+            )}
           </div>
           {product.gallery.length > 1 && (
             <div className="no-scrollbar mt-3 flex gap-2 overflow-x-auto pb-1">
@@ -146,7 +223,9 @@ function ProductDetailPage() {
                   onClick={() => setActiveImg(i)}
                   aria-label={`View image ${i + 1} of ${product.name}`}
                   className={`size-16 shrink-0 overflow-hidden rounded-xl border-2 transition-colors sm:size-20 ${
-                    activeImg === i ? "border-primary" : "border-transparent opacity-70"
+                    activeImg === i
+                      ? "border-primary"
+                      : "border-transparent opacity-70"
                   }`}
                 >
                   <img src={img} alt="" className="size-full object-cover" />
@@ -174,7 +253,9 @@ function ProductDetailPage() {
               <Star className="size-4 fill-secondary text-secondary" />
               {product.rating}
             </span>
-            <span className="text-muted-foreground">({product.reviewCount} reviews)</span>
+            <span className="text-muted-foreground">
+              ({product.reviewCount} reviews)
+            </span>
           </div>
           <p className="mt-3 text-sm leading-relaxed text-muted-foreground text-pretty">
             {product.short}
@@ -191,7 +272,9 @@ function ProductDetailPage() {
             </span>
           </div>
 
-          <p className="mt-5 text-sm leading-relaxed text-pretty">{product.description}</p>
+          <p className="mt-5 text-sm leading-relaxed text-pretty">
+            {product.description}
+          </p>
 
           {/* Ingredients */}
           <div className="mt-5">
@@ -244,7 +327,9 @@ function ProductDetailPage() {
                         }
                         aria-label={a.name}
                       />
-                      <span className="min-w-0 flex-1 truncate text-sm font-medium">{a.name}</span>
+                      <span className="min-w-0 flex-1 truncate text-sm font-medium">
+                        {a.name}
+                      </span>
                       <span className="shrink-0 text-xs font-bold text-primary">
                         +{formatPKR(a.price)}
                       </span>
@@ -255,6 +340,24 @@ function ProductDetailPage() {
             ))}
           </div>
 
+          {loadingAddOns && (
+            <p role="status" className="mt-4 text-sm text-muted-foreground">
+              Loading add-ons…
+            </p>
+          )}
+          {addOnsUnavailable && (
+            <p role="status" className="mt-4 text-sm text-muted-foreground">
+              Add-ons are unavailable.{" "}
+              <button
+                type="button"
+                className="font-semibold text-primary underline"
+                onClick={() => retryAddOns()}
+              >
+                Retry add-ons
+              </button>
+            </p>
+          )}
+
           {/* Qty + actions */}
           <div className="mt-6 flex items-center gap-3">
             <span className="text-sm font-semibold">Quantity</span>
@@ -262,10 +365,20 @@ function ProductDetailPage() {
           </div>
 
           <div className="mt-5 grid grid-cols-2 gap-3">
-            <Button size="lg" variant="outline" onClick={handleAdd} className="min-h-11">
+            <Button
+              size="lg"
+              variant="outline"
+              onClick={handleAdd}
+              className="min-h-11"
+            >
               <ShoppingBag /> Add to Cart
             </Button>
-            <Button size="lg" variant="hero" onClick={handleBuyNow} className="min-h-11">
+            <Button
+              size="lg"
+              variant="hero"
+              onClick={handleBuyNow}
+              className="min-h-11"
+            >
               <Zap /> Buy Now
             </Button>
           </div>
@@ -275,9 +388,30 @@ function ProductDetailPage() {
       {/* Reviews */}
       <section className="mt-14">
         <h2 className="font-display text-xl font-bold sm:text-2xl">
-          Reviews ({productReviews.length})
+          Reviews
+          {!reviewsUnavailable &&
+            !loadingReviews &&
+            ` (${productReviews.length})`}
         </h2>
-        {productReviews.length === 0 ? (
+        {loadingReviews ? (
+          <p role="status" className="mt-3 text-sm text-muted-foreground">
+            Loading reviews…
+          </p>
+        ) : reviewsUnavailable ? (
+          <div className="mt-3">
+            <p role="status" className="text-sm text-muted-foreground">
+              Reviews are unavailable.
+            </p>
+            <Button
+              className="mt-2"
+              size="sm"
+              variant="outline"
+              onClick={() => retryReviews()}
+            >
+              Retry reviews
+            </Button>
+          </div>
+        ) : productReviews.length === 0 ? (
           <p className="mt-3 text-sm text-muted-foreground">
             No reviews yet — be the first to try {product.name}.
           </p>
@@ -296,13 +430,20 @@ function ProductDetailPage() {
                     <p className="truncate text-sm font-bold">{r.author}</p>
                     <span className="flex gap-0.5">
                       {Array.from({ length: r.rating }).map((_, i) => (
-                        <Star key={i} className="size-3 fill-secondary text-secondary" />
+                        <Star
+                          key={i}
+                          className="size-3 fill-secondary text-secondary"
+                        />
                       ))}
                     </span>
                   </div>
                 </div>
-                <p className="mt-2.5 text-sm leading-relaxed text-pretty">{r.body}</p>
-                <p className="mt-2 text-[11px] text-muted-foreground">{r.date}</p>
+                <p className="mt-2.5 text-sm leading-relaxed text-pretty">
+                  {r.body}
+                </p>
+                <p className="mt-2 text-[11px] text-muted-foreground">
+                  {r.date}
+                </p>
               </div>
             ))}
           </div>
@@ -312,7 +453,9 @@ function ProductDetailPage() {
       {/* Related */}
       {related.length > 0 && (
         <section className="mt-14">
-          <h2 className="font-display text-xl font-bold sm:text-2xl">You may also like</h2>
+          <h2 className="font-display text-xl font-bold sm:text-2xl">
+            You may also like
+          </h2>
           <div className="mt-5 grid grid-cols-3 gap-2.5 sm:gap-4">
             {related.map((p, i) => (
               <ProductCard key={p.id} product={p} index={i} />
