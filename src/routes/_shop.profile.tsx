@@ -165,12 +165,13 @@ function ProfileContent() {
   const logout = useMutation({
     mutationFn: signOut,
     onSuccess: () => navigate({ to: "/" }),
-    onError: () => {
+    onError: async () => {
       if (useAuth.getState().userId === null) {
         toast.warning(
           "Signed out on this device. Other sessions could not be ended.",
         );
-        return navigate({ to: "/" });
+        await navigate({ to: "/" });
+        return;
       }
       toast.error("Couldn’t sign out. Try again.");
     },
