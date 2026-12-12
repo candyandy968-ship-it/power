@@ -69,8 +69,14 @@ The root app on `overnight/frontend` started from `e9faf0c`. The nested `theapp/
 
 - Report loading and export are separate actions. Exports use CSV or browser print, and the printer treats returned text as text. CSV quotes delimiters and neutralizes formula-like text. Audit CSV shares the same encoder.
 - The report controls expose the existing seven- and thirty-day RPC arguments. Customer exports identify the current record set. Quarter/custom ranges, workbook exports, and downloads of old snapshots are deferred pending the reporting contract. Existing history stays readable and new exports avoid generating unsupported saved-artifact records.
-- Files changed in `Export actual CSV and printable reports from loaded data`: `src/routes/admin.{reports,logs}.tsx` and `src/lib/report-export.ts`. Changed-file ESLint and `git diff --check` passed. Root TypeScript retained the five pre-existing shared diagnostics.
+- Files changed in `8b4183d` (`Export actual CSV and printable reports from loaded data`): `src/routes/admin.{reports,logs}.tsx` and `src/lib/report-export.ts`. Changed-file ESLint and `git diff --check` passed. Root TypeScript retained the five pre-existing shared diagnostics.
 - Desktop Chromium passed report read failure/retry, range arguments, downloaded CSV contents (including quoting and formula-like fields), literal text in the print document, blocked pop-up feedback, and absence of artificial history writes.
+
+## FE-07 — Contact and storefront navigation
+
+- Contact uses the store's existing phone, WhatsApp and email directions. Removed the simulated contact submission, unwired newsletter and placeholder social and Settings links. Removed the hardcoded notification count and misleading live branch-hours labels.
+- The storefront drawer uses the shared Sheet with keyboard dismissal and focus return. Sign-out feedback distinguishes local session removal from a failure to end other sessions.
+- Files changed in `Replace unwired contact actions and repair storefront navigation`: `src/routes/_shop.contact.tsx`, `src/components/customer/{SiteFooter,SiteHeader}.tsx`, `src/components/brand/Logo.tsx`, and `src/components/admin/AdminShell.tsx`. Changed-file ESLint and `git diff --check` passed. Mobile Chromium verified contact link destinations, the absence of unwired actions, keyboard dismissal and navigation. Contact addresses and business details still need owner verification.
 
 ## Remaining dependencies
 

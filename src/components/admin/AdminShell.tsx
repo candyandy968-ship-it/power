@@ -154,7 +154,13 @@ export function AdminShell({ children }: { children: ReactNode }) {
     try {
       await signOut();
     } catch {
-      toast.error("Couldn’t sign out. Try again.");
+      if (useAuth.getState().userId === null) {
+        toast.warning(
+          "Signed out on this device. Other sessions could not be ended.",
+        );
+      } else {
+        toast.error("Couldn’t sign out. Try again.");
+      }
     } finally {
       setSigningOut(false);
     }
@@ -205,7 +211,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
               >
                 <SheetTitle className="sr-only">Admin navigation</SheetTitle>
                 <div className="flex h-16 shrink-0 items-center border-b border-border px-4">
-                  <Logo compact />
+                  <Logo compact onClick={() => setOpen(false)} />
                 </div>
                 <NavList
                   role={staffRole}
