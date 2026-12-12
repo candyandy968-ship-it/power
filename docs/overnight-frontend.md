@@ -55,8 +55,15 @@ The root app on `overnight/frontend` started from `e9faf0c`. The nested `theapp/
 
 - Menu updates when product results arrive, distinguishes service failure from a valid empty list, and supports retry. Search honors category-only navigation. Category surfaces fall back to a safe icon for unknown values.
 - Favorites are available on narrow screens and sale cards. The persisted preference migration drops the two legacy fixture IDs and preserves saved catalog IDs. Product detail distinguishes a missing dish from an upstream error and resets product-specific selection when navigating between dishes.
-- Files changed in `Repair storefront catalog loading and favorites`: `src/routes/_shop.{index,menu,search,categories,favorites,product.$slug}.tsx`, `src/components/customer/ProductCard.tsx`, and `src/store/prefs.ts`. Changed-file ESLint and `git diff --check` passed. Root TypeScript retained five pre-existing diagnostics in shared/backend files and the root boundary.
+- Files changed in `26d394c` (`Repair storefront catalog loading and favorites`): `src/routes/_shop.{index,menu,search,categories,favorites,product.$slug}.tsx`, `src/components/customer/ProductCard.tsx`, and `src/store/prefs.ts`. Changed-file ESLint and `git diff --check` passed. Root TypeScript retained five pre-existing diagnostics in shared/backend files and the root boundary.
 - Mobile Chromium passed menu outage/retry, delayed hydration, quick-add, mobile favorites, migration, category fallback and category/search filtering. Isolated SSR returned HTTP 200 for a listed product, 404 for a missing product, and 500 with the product-unavailable view for a failed upstream read.
+
+## FE-05 — Staff customer and gallery safeguards
+
+- Removed simulated messaging, blocking and unsaved notes from Customers. Customer details have a keyboard-accessible action and show load failures in the customer list and order history.
+- Menu editing prevents saving changes that would discard gallery images with the current backend adapter. Editing items whose gallery the adapter can represent remains available.
+- Files changed in `Remove simulated customer actions and protect existing galleries`: `src/routes/admin.{customers,menu}.tsx`. Changed-file ESLint and `git diff --check` passed.
+- Desktop Chromium passed customer-detail and order-history failure checks, verified unavailable actions were absent, and confirmed that the editor disables a gallery-destructive save while leaving a simple item editable.
 
 ## Remaining dependencies
 
