@@ -1,0 +1,54 @@
+/**
+ * Checkout maths, in ONE place.
+ *
+ * IMPORTANT: this file only produces the *preview* the customer sees in the
+ * cart and checkout. The real, authoritative numbers are recomputed inside
+ * the `place_order` database function from live prices, so tampering with
+ * the browser (edited localStorage, modified JS) cannot change what a
+ * customer is charged. Keep DELIVERY_FEE and TAX_RATE in sync with that
+ * function (see schema-api.sql).
+ */
+
+export const DELIVERY_FEE = 149;
+export const TAX_RATE = 0.05;
+
+export type AppliedPromo = {
+  code: string;
+  discountType: "percent" | "flat";
+  discountValue: number;
+};
+
+export type Totals = {
+  subtotal: number;
+  discount: number;
+  tax: number;
+  deliveryFee: number;
+  total: number;
+};
+
+export function promoDiscount(subtotal: number, promo: AppliedPromo | null): number {
+  if (!promo || subtotal <= 0) return 0;
+  const raw = promo.discountType === "percent" ? (subtotal * promo.discountValue) / 100 : promo.discountValue;
+  return Math.min(Math.round(raw), subtotal);
+}
+
+/** Human label for a promo, e.g. "20% off" or "Rs 500 off". */
+export function promoLabel(promo: AppliedPromo): string {
+  return promo.discountType === "percent"
+    ? `${promo.discountValue}% off`
+    : `Rs ${promo.discountValue.toLocaleString("en-PK")} off`;
+}
+
+/** Online orders pay delivery + tax; POS (walk-in) orders don't. */
+export function computeTotals(
+  subtotal: number,
+  promo: AppliedPromo | null,
+  source: "online" | "pos" = "online",
+): Totals {
+  const discount = promoDiscount(subtotal, promo);
+  const taxable = subtotal - discount;
+  const online = source === "online" && subtotal > 0;
+  const tax = online ? Math.round(taxable * TAX_RATE) : 0;
+  const deliveryFee = online ? DELIVERY_FEE : 0;
+  return { subtotal, discount, tax, deliveryFee, total: taxable + tax + deliveryFee };
+}
