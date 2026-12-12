@@ -21,6 +21,8 @@ The configured Supabase Auth health request from the selected Cloud executor ret
 | `20261212000600_reporting.sql` | Existing analytics/report RPCs with Karachi date boundaries, bounded date ranges, explicit cancellation treatment and trusted report author | `003_settings_and_records.sql` passed |
 | `20261212000700_communications.sql` | Durable contact inbox, administrator-only reads/handled state, bounded submission | `003_settings_and_records.sql` passed |
 
+| `20261212000800_operations.sql` | Staff kitchen queue without contact/payment details, guarded progression through existing order states | `004_kitchen.sql` passed |
+
 The legacy report RPCs take a number of days. The current UI's custom dates, calendar-quarter labels, export encoding and downloadable artifacts need the reporting frontend handoff. The contact inbox gives a submission receipt. An operator must be assigned to monitor the inbox before enabling public submissions. Outbound email delivery and sender abuse protection beyond the sender/global caps require deployment decisions.
 
 ## Local setup
@@ -32,9 +34,10 @@ supabase start
 supabase db reset --local
 supabase test db
 supabase gen types typescript --local --schema public > /tmp/pindi-database.types.ts
+node supabase/verify-local.mjs
 ```
 
-`db reset --local` recreates the local database and loads synthetic seed data. Use it on a disposable stack only. The test SQL uses transactions and rolls back. For app smoke, supply the local API URL and public key via `.env.local` or process variables. Never copy the locally generated privileged key into Vite/browser configuration. Local Auth confirmation email requires the CLI mail catcher. On Cloud, the default CLI image registry `public.ecr.aws` returned Forbidden. A plain PostgreSQL 17 container with no network, minimal `auth.users` and `auth.uid()` fixtures, and API roles verified the SQL layer. These checks do not exercise actual Auth, PostgREST embedding or Realtime delivery.
+`db reset --local` recreates the local database and loads synthetic seed data. Use it on a disposable stack only. The test SQL uses transactions and rolls back. The transport smoke uses local Mailpit, creates synthetic Auth and order data, and consumes the one-use seed promo. Reset the local stack before rerunning. Set `SUPABASE_CLI` to the CLI path if it is outside `PATH`. The checked-in public types were generated from the migrated PostgreSQL 17 catalog via postgres-meta and formatted with Prettier. For app smoke, supply the local API URL and public key via `.env.local` or process variables. Never copy the locally generated privileged key into Vite/browser configuration. Local Auth confirmation email requires the CLI mail catcher. On Cloud, the default CLI image registry `public.ecr.aws` returned Forbidden. A plain PostgreSQL 17 container with no network, minimal `auth.users` and `auth.uid()` fixtures, and API roles verified the SQL layer. These checks do not exercise actual Auth, PostgREST embedding or Realtime delivery.
 
 ## Existing hosted project handoff
 
@@ -47,8 +50,10 @@ supabase gen types typescript --local --schema public > /tmp/pindi-database.type
 
 The fixture defaults mirror the observed checkout preview: PKR 149 delivery and 5% tax on the discounted subtotal for positive online orders. POS has no tax or delivery, and only admins/developers can apply the observed 10% manual discount. Wallet references are manual records. Hours are display text, with explicit online/POS open controls used by placement. Confirm actual launch rates, order transitions, cancellation actors, delivery radius and hours enforcement before rollout.
 
-The kitchen workflow uses the existing order states. Kitchen-specific route work belongs to FE-08. Ingredient quantities, recipes, wastage, reservations and reconciliation require an operations decision under BE-09. No stock deductions or gateway settlement assumptions are introduced.
+The kitchen workflow uses the existing order states. The backend adapters and SQL are available to FE-08. Existing frontend forms were left to their assigned owners. The current contact and forgot-password routes still use their demo behavior until FE-07/FE-04 call the provided adapters. Checkout/POS can adopt the optional retry key in FE-02. The checkout settings preview stays on its existing defaults until FE-02/FE-03 use the storefront view. For recovery, register the exact storefront callback URL ending in `/forgot-password` in Supabase Auth, install the checked-in recovery email template, configure hosted SMTP and verify request, email, replay rejection and password update with a synthetic staging account. Keep hosted SMTP secrets in Supabase Auth configuration. Ingredient quantities, recipes, wastage, reservations and reconciliation require an operations decision under BE-09. No stock deductions or gateway settlement assumptions are introduced.
 
 ## Commits and outstanding work
 
-Use `git log --oneline origin/main..HEAD` for the ordered milestone commits. New hosted evidence would supersede assumptions above. Source rollout also requires release validation through Vercel and confirmation of the selected Vercel plan's eligibility for the intended use.
+Milestone commits: `1bd196b` (baseline, access, orders and settings), `02ef974` (records, reporting and contact). Use `git log --oneline origin/main..HEAD` for subsequent milestones.
+
+Focused backend ESLint passes. The root `tsc --noEmit` retains pre-existing errors in route-owned files. The Vercel-specific build with synthetic public variables passed the architect branch's asset, build metadata and Node SSR routing check. No Vercel deployment was requested or created. New hosted evidence would supersede assumptions above. Source rollout also requires release validation through Vercel and confirmation of the selected Vercel plan's eligibility for the intended use.

@@ -1,3 +1,5 @@
+import { z } from "zod";
+import type { Database, Tables } from "./database.types";
 import { supabase } from "./supabaseClient";
 import type {
   AddOn,
@@ -36,10 +38,14 @@ export function timeAgo(iso: string): string {
  * functions start with "PC:" and are written for customers, so those pass
  * through.
  */
-export function errorMessage(err: unknown, fallback = "Something went wrong. Please try again."): string {
+export function errorMessage(
+  err: unknown,
+  fallback = "Something went wrong. Please try again.",
+): string {
   const e = err as { code?: string; message?: string } | null;
   if (!e) return fallback;
-  if (typeof e.message === "string" && e.message.startsWith("PC:")) return e.message.slice(3).trim();
+  if (typeof e.message === "string" && e.message.startsWith("PC:"))
+    return e.message.slice(3).trim();
   switch (e.code) {
     case "23505":
       return "That already exists. Try a different name.";
@@ -63,7 +69,9 @@ async function currentUserId(): Promise<string | null> {
 // Categories
 // ============================================================
 
-function mapCategory(row: any): Category {
+function mapCategory(
+  row: Tables<"categories"> & { products?: { count: number }[] | null },
+): Category {
   return {
     id: row.id,
     name: row.name,
@@ -98,7 +106,12 @@ export async function fetchAllCategories(): Promise<Category[]> {
   return (data ?? []).map(mapCategory);
 }
 
-export type CategoryInput = { name: string; slug: string; image: string; visible: boolean };
+export type CategoryInput = {
+  name: string;
+  slug: string;
+  image: string;
+  visible: boolean;
+};
 
 export async function createCategory(input: CategoryInput): Promise<void> {
   const { data: last, error: lastError } = await supabase
@@ -120,7 +133,10 @@ export async function createCategory(input: CategoryInput): Promise<void> {
   if (error) throw error;
 }
 
-export async function updateCategory(id: string, input: CategoryInput): Promise<void> {
+export async function updateCategory(
+  id: string,
+  input: CategoryInput,
+): Promise<void> {
   const { error } = await supabase
     .from("categories")
     .update({
@@ -133,8 +149,14 @@ export async function updateCategory(id: string, input: CategoryInput): Promise<
   if (error) throw error;
 }
 
-export async function setCategoryVisible(id: string, visible: boolean): Promise<void> {
-  const { error } = await supabase.from("categories").update({ is_visible: visible }).eq("id", id);
+export async function setCategoryVisible(
+  id: string,
+  visible: boolean,
+): Promise<void> {
+  const { error } = await supabase
+    .from("categories")
+    .update({ is_visible: visible })
+    .eq("id", id);
   if (error) throw error;
 }
 
@@ -145,18 +167,21 @@ export async function deleteCategory(id: string): Promise<void> {
 
 /** Saves a new display order. `orderedIds` is the full list, first = top. */
 export async function reorderCategories(orderedIds: string[]): Promise<void> {
-  const results = await Promise.all(
-    orderedIds.map((id, i) => supabase.from("categories").update({ sort_order: i + 1 }).eq("id", id)),
-  );
-  const failed = results.find((r) => r.error);
-  if (failed?.error) throw failed.error;
+  const { error } = await supabase.rpc("reorder_categories", {
+    p_ids: orderedIds,
+  });
+  if (error) throw error;
 }
 
 // ============================================================
 // Products
 // ============================================================
 
-function mapProduct(row: any): Product {
+const nutritionEntry = z.object({ label: z.string(), value: z.string() });
+
+function mapProduct(
+  row: Tables<"products"> & { categories: { slug: string } | null },
+): Product {
   return {
     id: row.id,
     slug: row.slug,
@@ -164,7 +189,7 @@ function mapProduct(row: any): Product {
     category: row.categories?.slug ?? "",
     categoryId: row.category_id ?? "",
     price: Number(row.price),
-    oldPrice: row.old_price != null ? Number(row.old_price) : undefined,
+    ...(row.old_price != null ? { oldPrice: Number(row.old_price) } : {}),
     rating: Number(row.rating ?? 0),
     reviewCount: row.review_count ?? 0,
     image: row.image_url ?? "",
@@ -172,10 +197,12 @@ function mapProduct(row: any): Product {
     short: row.short_description ?? "",
     description: row.description ?? "",
     ingredients: row.ingredients ?? [],
-    nutrition: row.nutrition ?? [],
-    badges: row.badges ?? [],
-    popular: row.popular,
-    recommended: row.recommended,
+    nutrition: nutritionEntry.array().safeParse(row.nutrition).data ?? [],
+    badges: (row.badges ?? []).filter((badge): badge is Badge =>
+      ["bestseller", "new", "spicy", "vegetarian", "premium"].includes(badge),
+    ),
+    ...(row.popular != null ? { popular: row.popular } : {}),
+    ...(row.recommended != null ? { recommended: row.recommended } : {}),
     available: row.is_available ?? true,
   };
 }
@@ -200,7 +227,9 @@ export async function fetchAllProducts(): Promise<Product[]> {
   return (data ?? []).map(mapProduct);
 }
 
-export async function fetchProductBySlug(slug: string): Promise<Product | null> {
+export async function fetchProductBySlug(
+  slug: string,
+): Promise<Product | null> {
   const { data, error } = await supabase
     .from("products")
     .select("*, categories(slug)")
@@ -242,21 +271,35 @@ function productPayload(input: ProductInput) {
 }
 
 export async function createProduct(input: ProductInput): Promise<void> {
-  const { error } = await supabase
-    .from("products")
-    .insert({ ...productPayload(input), slug: slugify(input.name), nutrition: [] });
+  const { error } = await supabase.from("products").insert({
+    ...productPayload(input),
+    slug: slugify(input.name),
+    nutrition: [],
+  });
   if (error) throw error;
 }
 
 /** The slug is left alone on edit so existing links to the product keep working. */
-export async function updateProduct(id: string, input: ProductInput): Promise<void> {
-  const { error } = await supabase.from("products").update(productPayload(input)).eq("id", id);
+export async function updateProduct(
+  id: string,
+  input: ProductInput,
+): Promise<void> {
+  const { error } = await supabase
+    .from("products")
+    .update(productPayload(input))
+    .eq("id", id);
   if (error) throw error;
 }
 
-export async function setProductsAvailable(ids: string[], available: boolean): Promise<void> {
+export async function setProductsAvailable(
+  ids: string[],
+  available: boolean,
+): Promise<void> {
   if (ids.length === 0) return;
-  const { error } = await supabase.from("products").update({ is_available: available }).in("id", ids);
+  const { error } = await supabase
+    .from("products")
+    .update({ is_available: available })
+    .in("id", ids);
   if (error) throw error;
 }
 
@@ -270,7 +313,7 @@ export async function deleteProducts(ids: string[]): Promise<void> {
 // Add-ons
 // ============================================================
 
-function mapAddOn(row: any): AddOn {
+function mapAddOn(row: Tables<"add_ons">): AddOn {
   return {
     id: row.id,
     name: row.name,
@@ -303,7 +346,12 @@ export async function fetchAllAddOns(): Promise<AddOn[]> {
   return (data ?? []).map(mapAddOn);
 }
 
-export type AddOnInput = { name: string; price: number; group: string; active: boolean };
+export type AddOnInput = {
+  name: string;
+  price: number;
+  group: string;
+  active: boolean;
+};
 
 export async function createAddOn(input: AddOnInput): Promise<void> {
   const { error } = await supabase.from("add_ons").insert({
@@ -315,7 +363,10 @@ export async function createAddOn(input: AddOnInput): Promise<void> {
   if (error) throw error;
 }
 
-export async function updateAddOn(id: string, input: AddOnInput): Promise<void> {
+export async function updateAddOn(
+  id: string,
+  input: AddOnInput,
+): Promise<void> {
   const { error } = await supabase
     .from("add_ons")
     .update({
@@ -328,13 +379,22 @@ export async function updateAddOn(id: string, input: AddOnInput): Promise<void> 
   if (error) throw error;
 }
 
-export async function setAddOnActive(id: string, active: boolean): Promise<void> {
-  const { error } = await supabase.from("add_ons").update({ is_active: active }).eq("id", id);
+export async function setAddOnActive(
+  id: string,
+  active: boolean,
+): Promise<void> {
+  const { error } = await supabase
+    .from("add_ons")
+    .update({ is_active: active })
+    .eq("id", id);
   if (error) throw error;
 }
 
 export async function setAddOnPrice(id: string, price: number): Promise<void> {
-  const { error } = await supabase.from("add_ons").update({ price }).eq("id", id);
+  const { error } = await supabase
+    .from("add_ons")
+    .update({ price })
+    .eq("id", id);
   if (error) throw error;
 }
 
@@ -356,13 +416,15 @@ export async function deleteAddOn(id: string): Promise<void> {
  * preview.
  */
 export async function validatePromoCode(code: string): Promise<AppliedPromo> {
-  const { data, error } = await supabase.rpc("validate_promo", { p_code: code.trim() });
+  const { data, error } = await supabase.rpc("validate_promo", {
+    p_code: code.trim(),
+  });
   if (error) throw error;
   const row = Array.isArray(data) ? data[0] : data;
   if (!row) throw new Error("PC: That promo code is invalid or has expired.");
   return {
     code: row.code,
-    discountType: row.discount_type,
+    discountType: row.discount_type === "percent" ? "percent" : "flat",
     discountValue: Number(row.discount_value),
   };
 }
@@ -379,12 +441,14 @@ export type PlaceOrderInput = {
   address: string;
   payment: PaymentMethod;
   source: OrderSource;
-  notes?: string;
+  notes?: string | undefined;
   /** EasyPaisa / JazzCash transaction reference. */
-  transactionId?: string;
+  transactionId?: string | undefined;
   promoCode?: string | null;
   /** POS only: admin-approved manual discount, enforced server-side. */
   manualDiscountPercent?: number;
+  /** UUID v4 generated once per intended purchase. Keep it private and reuse it on retry. */
+  retryKey?: string;
   lines: { productId: string; qty: number; addOnIds: string[] }[];
 };
 
@@ -399,7 +463,11 @@ export type PlacedOrder = {
 
 /** Adapts the customer's cart to the shape place_order expects. */
 export function cartToOrderLines(lines: CartLine[]): PlaceOrderInput["lines"] {
-  return lines.map((l) => ({ productId: l.productId, qty: l.qty, addOnIds: l.addOns.map((a) => a.id) }));
+  return lines.map((l) => ({
+    productId: l.productId,
+    qty: l.qty,
+    addOnIds: l.addOns.map((a) => a.id),
+  }));
 }
 
 /**
@@ -407,11 +475,12 @@ export function cartToOrderLines(lines: CartLine[]): PlaceOrderInput["lines"] {
  *
  * The browser only says WHAT is being ordered (product ids, quantities,
  * add-on ids, promo code). The database looks up the real prices, applies the
- * promo, adds tax and delivery, checks stock/availability, and stamps the
+ * promo, adds tax and delivery, checks catalog availability, and stamps the
  * signed-in user as the customer. Nothing price-related from the client is
  * trusted.
  */
 export async function placeOrder(input: PlaceOrderInput): Promise<PlacedOrder> {
+  // PostgreSQL function arguments accept null. The metadata generator omits that from RPC input types.
   const { data, error } = await supabase.rpc("place_order", {
     p_customer_name: input.customerName.trim(),
     p_phone: input.phone.trim(),
@@ -422,11 +491,17 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlacedOrder> {
     p_transaction_id: input.transactionId?.trim() || null,
     p_promo_code: input.promoCode ?? null,
     p_manual_discount_percent: input.manualDiscountPercent ?? 0,
-    p_items: input.lines.map((l) => ({ product_id: l.productId, qty: l.qty, addon_ids: l.addOnIds })),
-  });
+    ...(input.retryKey ? { p_retry_key: input.retryKey } : {}),
+    p_items: input.lines.map((l) => ({
+      product_id: l.productId,
+      qty: l.qty,
+      addon_ids: l.addOnIds,
+    })),
+  } as Database["public"]["Functions"]["place_order"]["Args"]);
   if (error) throw error;
   const row = Array.isArray(data) ? data[0] : data;
-  if (!row) throw new Error("PC: Your order couldn't be created. Please try again.");
+  if (!row)
+    throw new Error("PC: Your order couldn't be created. Please try again.");
   return {
     orderNumber: row.order_number,
     subtotal: Number(row.subtotal),
@@ -437,32 +512,75 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlacedOrder> {
   };
 }
 
-function mapOrder(row: any): Order {
+const databaseAmount = z.union([z.number(), z.string()]).transform(Number);
+const orderItem = z.object({
+  name: z.string(),
+  qty: z.number(),
+  price: databaseAmount,
+  product_id: z.string().nullish(),
+  addons: z.unknown().optional(),
+});
+const addOnSnapshot = z.object({
+  id: z.string(),
+  name: z.string(),
+  price: databaseAmount,
+});
+const orderRow = z.object({
+  order_number: z.string(),
+  customer_name: z.string(),
+  phone: z.string().nullish(),
+  total: databaseAmount,
+  status: z.enum([
+    "pending",
+    "preparing",
+    "baking",
+    "out_for_delivery",
+    "delivered",
+    "cancelled",
+  ]),
+  source: z.enum(["online", "pos"]),
+  payment: z.enum(["cod", "easypaisa", "jazzcash"]),
+  placed_at: z.string(),
+  address: z.string().nullish(),
+  notes: z.string().nullish(),
+  transaction_id: z.string().nullish(),
+  promo_code: z.string().nullish(),
+  subtotal: databaseAmount.nullish(),
+  discount: databaseAmount.nullish(),
+  delivery_fee: databaseAmount.nullish(),
+  tax: databaseAmount.nullish(),
+  order_items: orderItem.array().nullish(),
+});
+
+function mapOrder(value: unknown): Order {
+  const row = orderRow.parse(value);
   return {
     id: row.order_number,
     customer: row.customer_name,
     phone: row.phone ?? "—",
-    items: (row.order_items ?? []).map((i: any) => ({
-      name: i.name,
-      qty: i.qty,
-      price: Number(i.price),
-      productId: i.product_id ?? undefined,
-      addOns: Array.isArray(i.addons) ? i.addons : [],
+    items: (row.order_items ?? []).map((item) => ({
+      name: item.name,
+      qty: item.qty,
+      price: item.price,
+      ...(item.product_id != null ? { productId: item.product_id } : {}),
+      addOns: addOnSnapshot.array().safeParse(item.addons).data ?? [],
     })),
-    total: Number(row.total),
-    status: row.status as OrderStatus,
+    total: row.total,
+    status: row.status,
     source: row.source,
     payment: row.payment,
     placedAt: timeAgo(row.placed_at),
     placedAtIso: row.placed_at,
     address: row.address ?? "",
-    notes: row.notes ?? undefined,
-    transactionId: row.transaction_id ?? undefined,
-    promoCode: row.promo_code ?? undefined,
-    subtotal: row.subtotal != null ? Number(row.subtotal) : undefined,
-    discount: row.discount != null ? Number(row.discount) : undefined,
-    deliveryFee: row.delivery_fee != null ? Number(row.delivery_fee) : undefined,
-    tax: row.tax != null ? Number(row.tax) : undefined,
+    ...(row.notes != null ? { notes: row.notes } : {}),
+    ...(row.transaction_id != null
+      ? { transactionId: row.transaction_id }
+      : {}),
+    ...(row.promo_code != null ? { promoCode: row.promo_code } : {}),
+    ...(row.subtotal != null ? { subtotal: row.subtotal } : {}),
+    ...(row.discount != null ? { discount: row.discount } : {}),
+    ...(row.delivery_fee != null ? { deliveryFee: row.delivery_fee } : {}),
+    ...(row.tax != null ? { tax: row.tax } : {}),
   };
 }
 
@@ -506,13 +624,16 @@ export async function fetchMyOrders(): Promise<Order[]> {
 }
 
 /** Lifetime order count and spend for the signed-in customer (cancelled orders excluded). */
-export async function fetchMyOrderStats(): Promise<{ orders: number; spent: number }> {
+export async function fetchMyOrderStats(): Promise<{
+  orders: number;
+  spent: number;
+}> {
   const uid = await currentUserId();
   if (!uid) return { orders: 0, spent: 0 };
-  const { data, error } = await supabase.from("orders").select("total, status").eq("customer_id", uid);
+  const { data, error } = await supabase.rpc("my_order_stats");
   if (error) throw error;
-  const counted = (data ?? []).filter((o) => o.status !== "cancelled");
-  return { orders: counted.length, spent: counted.reduce((sum, o) => sum + Number(o.total), 0) };
+  const row = data?.[0];
+  return { orders: Number(row?.orders ?? 0), spent: Number(row?.spent ?? 0) };
 }
 
 /**
@@ -521,17 +642,26 @@ export async function fetchMyOrderStats(): Promise<{ orders: number; spent: numb
  * the order was placed with, so order numbers alone can't be used to browse
  * other people's orders.
  */
-export async function trackOrder(orderNumber: string, phone?: string): Promise<Order | null> {
+export async function trackOrder(
+  orderNumber: string,
+  phone?: string,
+): Promise<Order | null> {
   const { data, error } = await supabase.rpc("track_order", {
     p_order_number: orderNumber.trim().toUpperCase(),
     p_phone: phone?.trim() || null,
-  });
+  } as Database["public"]["Functions"]["track_order"]["Args"]);
   if (error) throw error;
   return data ? mapOrder(data) : null;
 }
 
-export async function updateOrderStatus(orderNumber: string, status: OrderStatus): Promise<void> {
-  const { error } = await supabase.from("orders").update({ status }).eq("order_number", orderNumber);
+export async function updateOrderStatus(
+  orderNumber: string,
+  status: OrderStatus,
+): Promise<void> {
+  const { error } = await supabase.rpc("update_order_status", {
+    p_order_number: orderNumber,
+    p_status: status,
+  });
   if (error) throw error;
 }
 
@@ -539,8 +669,16 @@ export async function updateOrderStatus(orderNumber: string, status: OrderStatus
 export function subscribeToOrders(onChange: () => void): () => void {
   const channel = supabase
     .channel("orders-realtime")
-    .on("postgres_changes", { event: "*", schema: "public", table: "orders" }, onChange)
-    .on("postgres_changes", { event: "*", schema: "public", table: "order_items" }, onChange)
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "orders" },
+      onChange,
+    )
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "order_items" },
+      onChange,
+    )
     .subscribe();
 
   return () => {
@@ -572,7 +710,10 @@ export const TIER_THRESHOLDS: { tier: AdminCustomer["tier"]; min: number }[] = [
 ];
 
 export function tierFor(spent: number): AdminCustomer["tier"] {
-  return (TIER_THRESHOLDS.find((t) => spent >= t.min) ?? TIER_THRESHOLDS[TIER_THRESHOLDS.length - 1]!).tier;
+  return (
+    TIER_THRESHOLDS.find((t) => spent >= t.min) ??
+    TIER_THRESHOLDS[TIER_THRESHOLDS.length - 1]!
+  ).tier;
 }
 
 /** Admin-only: real customers (profiles with role='customer') + order stats. */
@@ -608,13 +749,18 @@ export async function fetchCustomers(): Promise<AdminCustomer[]> {
       orders: s.orders,
       spent: s.spent,
       tier: tierFor(s.spent),
-      joined: new Date(p.created_at).toLocaleDateString("en-US", { month: "short", year: "numeric" }),
+      joined: new Date(p.created_at).toLocaleDateString("en-US", {
+        month: "short",
+        year: "numeric",
+      }),
     };
   });
 }
 
 /** Admin-only: a single customer's recent orders (for the detail drawer). */
-export async function fetchCustomerOrders(customerId: string): Promise<Order[]> {
+export async function fetchCustomerOrders(
+  customerId: string,
+): Promise<Order[]> {
   const { data, error } = await supabase
     .from("orders")
     .select(ORDER_SELECT)
@@ -654,7 +800,7 @@ export function initialsFromName(name: string): string {
     .toUpperCase();
 }
 
-function mapReview(row: any): Review {
+function mapReview(row: Tables<"reviews">): Review {
   return {
     id: row.id,
     author: row.author,
@@ -663,7 +809,10 @@ function mapReview(row: any): Review {
     product: row.product_name ?? "General",
     body: row.body,
     date: timeAgo(row.created_at),
-    status: row.status,
+    status:
+      row.status === "approved" || row.status === "hidden"
+        ? row.status
+        : "pending",
     featured: row.featured,
   };
 }
@@ -680,7 +829,9 @@ export async function fetchApprovedReviews(): Promise<Review[]> {
 }
 
 /** Approved reviews for one dish, shown on its product page. */
-export async function fetchProductReviews(productName: string): Promise<Review[]> {
+export async function fetchProductReviews(
+  productName: string,
+): Promise<Review[]> {
   const { data, error } = await supabase
     .from("reviews")
     .select("*")
@@ -693,12 +844,20 @@ export async function fetchProductReviews(productName: string): Promise<Review[]
 
 /** Admin moderation queue: every review regardless of status. */
 export async function fetchAllReviews(): Promise<Review[]> {
-  const { data, error } = await supabase.from("reviews").select("*").order("created_at", { ascending: false });
+  const { data, error } = await supabase
+    .from("reviews")
+    .select("*")
+    .order("created_at", { ascending: false });
   if (error) throw error;
   return (data ?? []).map(mapReview);
 }
 
-export type NewReviewInput = { author: string; rating: number; body: string; product?: string };
+export type NewReviewInput = {
+  author: string;
+  rating: number;
+  body: string;
+  product?: string;
+};
 
 /** New reviews always start as "pending" until an admin approves them. */
 export async function submitReview(input: NewReviewInput): Promise<void> {
@@ -712,13 +871,25 @@ export async function submitReview(input: NewReviewInput): Promise<void> {
   if (error) throw error;
 }
 
-export async function updateReviewStatus(id: string, status: ReviewStatus): Promise<void> {
-  const { error } = await supabase.from("reviews").update({ status }).eq("id", id);
+export async function updateReviewStatus(
+  id: string,
+  status: ReviewStatus,
+): Promise<void> {
+  const { error } = await supabase
+    .from("reviews")
+    .update({ status })
+    .eq("id", id);
   if (error) throw error;
 }
 
-export async function setReviewFeatured(id: string, featured: boolean): Promise<void> {
-  const { error } = await supabase.from("reviews").update({ featured }).eq("id", id);
+export async function setReviewFeatured(
+  id: string,
+  featured: boolean,
+): Promise<void> {
+  const { error } = await supabase
+    .from("reviews")
+    .update({ featured })
+    .eq("id", id);
   if (error) throw error;
 }
 
@@ -741,7 +912,7 @@ export type Offer = {
   active: boolean;
 };
 
-function mapOffer(row: any): Offer {
+function mapOffer(row: Tables<"offers">): Offer {
   return {
     id: row.id,
     title: row.title,
@@ -766,12 +937,22 @@ export async function fetchOffers(): Promise<Offer[]> {
 
 /** Admin: every banner, paused ones included. */
 export async function fetchAllOffers(): Promise<Offer[]> {
-  const { data, error } = await supabase.from("offers").select("*").order("sort_order", { ascending: true });
+  const { data, error } = await supabase
+    .from("offers")
+    .select("*")
+    .order("sort_order", { ascending: true });
   if (error) throw error;
   return (data ?? []).map(mapOffer);
 }
 
-export type OfferInput = { title: string; subtitle: string; tag: string; cta: string; image: string; active: boolean };
+export type OfferInput = {
+  title: string;
+  subtitle: string;
+  tag: string;
+  cta: string;
+  image: string;
+  active: boolean;
+};
 
 export async function createOffer(input: OfferInput): Promise<void> {
   const { data: last, error: lastError } = await supabase
@@ -793,8 +974,14 @@ export async function createOffer(input: OfferInput): Promise<void> {
   if (error) throw error;
 }
 
-export async function setOfferActive(id: string, active: boolean): Promise<void> {
-  const { error } = await supabase.from("offers").update({ is_active: active }).eq("id", id);
+export async function setOfferActive(
+  id: string,
+  active: boolean,
+): Promise<void> {
+  const { error } = await supabase
+    .from("offers")
+    .update({ is_active: active })
+    .eq("id", id);
   if (error) throw error;
 }
 
@@ -807,10 +994,20 @@ export async function deleteOffer(id: string): Promise<void> {
 // Saved Addresses (per-customer, requires a signed-in session — see RLS)
 // ============================================================
 
-export type SavedAddress = { id: string; label: string; line: string; isDefault: boolean };
+export type SavedAddress = {
+  id: string;
+  label: string;
+  line: string;
+  isDefault: boolean;
+};
 
-function mapAddress(row: any): SavedAddress {
-  return { id: row.id, label: row.label, line: row.line, isDefault: row.is_default };
+function mapAddress(row: Tables<"saved_addresses">): SavedAddress {
+  return {
+    id: row.id,
+    label: row.label,
+    line: row.line,
+    isDefault: row.is_default,
+  };
 }
 
 export async function fetchSavedAddresses(): Promise<SavedAddress[]> {
@@ -825,50 +1022,46 @@ export async function fetchSavedAddresses(): Promise<SavedAddress[]> {
 export type NewAddressInput = { label: string; line: string };
 
 /** First address a customer adds becomes their default automatically. */
-export async function addSavedAddress(input: NewAddressInput): Promise<SavedAddress> {
-  const { data: sessionData } = await supabase.auth.getSession();
-  const customerId = sessionData.session?.user.id;
-  if (!customerId) throw new Error("You need to be signed in to save an address.");
-
-  const existing = await fetchSavedAddresses();
-  const { data, error } = await supabase
-    .from("saved_addresses")
-    .insert({ customer_id: customerId, label: input.label, line: input.line, is_default: existing.length === 0 })
-    .select("*")
-    .single();
+export async function addSavedAddress(
+  input: NewAddressInput,
+): Promise<SavedAddress> {
+  const { data, error } = await supabase.rpc("add_saved_address", {
+    p_label: input.label,
+    p_line: input.line,
+  });
   if (error) throw error;
-  return mapAddress(data);
+  if (!data) throw new Error("PC: The address could not be saved.");
+  return mapAddress(Array.isArray(data) ? data[0] : data);
 }
 
-export async function updateSavedAddress(id: string, input: NewAddressInput): Promise<void> {
-  const { error } = await supabase.from("saved_addresses").update(input).eq("id", id);
+export async function updateSavedAddress(
+  id: string,
+  input: NewAddressInput,
+): Promise<void> {
+  const { error } = await supabase
+    .from("saved_addresses")
+    .update(input)
+    .eq("id", id);
   if (error) throw error;
 }
 
 export async function deleteSavedAddress(id: string): Promise<void> {
-  const { error } = await supabase.from("saved_addresses").delete().eq("id", id);
+  const { error } = await supabase
+    .from("saved_addresses")
+    .delete()
+    .eq("id", id);
   if (error) throw error;
 }
 
-/** Clears is_default on every one of the customer's addresses, then sets it on `id`. */
+/** Changes the default in one transaction and fails if the target is unavailable. */
 export async function setDefaultAddress(id: string): Promise<void> {
-  const { data: sessionData } = await supabase.auth.getSession();
-  const customerId = sessionData.session?.user.id;
-  if (!customerId) throw new Error("You need to be signed in to do that.");
-
-  const { error: clearError } = await supabase
-    .from("saved_addresses")
-    .update({ is_default: false })
-    .eq("customer_id", customerId);
-  if (clearError) throw clearError;
-
-  const { error: setError } = await supabase.from("saved_addresses").update({ is_default: true }).eq("id", id);
-  if (setError) throw setError;
+  const { error } = await supabase.rpc("set_default_address", { p_id: id });
+  if (error) throw error;
 }
 
 // ============================================================
 // Notifications (per-customer; rows are created server-side only — see
-// the on_order_status_change trigger in schema-phase4-addresses-notifications.sql)
+// the order status trigger in the orders migration)
 // ============================================================
 
 export type Notification = {
@@ -880,14 +1073,17 @@ export type Notification = {
   type: "order" | "promo" | "review" | "news";
 };
 
-function mapNotification(row: any): Notification {
+function mapNotification(row: Tables<"notifications">): Notification {
   return {
     id: row.id,
     title: row.title,
     body: row.body ?? "",
     time: timeAgo(row.created_at),
     unread: row.unread,
-    type: row.type,
+    type:
+      row.type === "order" || row.type === "promo" || row.type === "review"
+        ? row.type
+        : "news",
   };
 }
 
@@ -927,11 +1123,11 @@ export type PromoCode = {
   expiresAt: string | null;
 };
 
-function mapPromo(row: any): PromoCode {
+function mapPromo(row: Tables<"promo_codes">): PromoCode {
   return {
     id: row.id,
     code: row.code,
-    discountType: row.discount_type,
+    discountType: row.discount_type === "percent" ? "percent" : "flat",
     discountValue: Number(row.discount_value),
     active: row.active,
     usageCount: row.usage_count,
@@ -970,7 +1166,10 @@ export async function createPromoCode(input: PromoCodeInput): Promise<void> {
   if (error) throw error;
 }
 
-export async function updatePromoCode(id: string, input: PromoCodeInput): Promise<void> {
+export async function updatePromoCode(
+  id: string,
+  input: PromoCodeInput,
+): Promise<void> {
   const { error } = await supabase
     .from("promo_codes")
     .update({
@@ -1038,7 +1237,11 @@ export async function logActivity(
 export type RevenuePoint = { day: string; revenue: number; orders: number };
 export type CategorySale = { name: string; value: number };
 export type PeakHour = { hour: string; orders: number };
-export type GrowthPoint = { month: string; newCustomers: number; returning: number };
+export type GrowthPoint = {
+  month: string;
+  newCustomers: number;
+  returning: number;
+};
 export type PaymentSplit = { name: string; value: number };
 export type TopProduct = { name: string; sold: number };
 
@@ -1054,31 +1257,39 @@ export function daysForRange(range: string) {
 }
 
 export async function fetchRevenueTrend(days: number): Promise<RevenuePoint[]> {
-  const { data, error } = await supabase.rpc("analytics_revenue_trend", { p_days: days });
+  const { data, error } = await supabase.rpc("analytics_revenue_trend", {
+    p_days: days,
+  });
   if (error) throw error;
-  return (data ?? []).map((r: any) => ({
+  return (data ?? []).map((r) => ({
     day: new Date(r.day).toLocaleDateString(undefined, { weekday: "short" }),
     revenue: Number(r.revenue),
     orders: Number(r.orders),
   }));
 }
 
-export async function fetchCategorySales(days: number): Promise<CategorySale[]> {
-  const { data, error } = await supabase.rpc("analytics_category_sales", { p_days: days });
+export async function fetchCategorySales(
+  days: number,
+): Promise<CategorySale[]> {
+  const { data, error } = await supabase.rpc("analytics_category_sales", {
+    p_days: days,
+  });
   if (error) throw error;
-  return (data ?? []).map((r: any) => ({ name: r.name, value: Number(r.value) }));
+  return (data ?? []).map((r) => ({ name: r.name, value: Number(r.value) }));
 }
 
 export async function fetchPeakHours(days: number): Promise<PeakHour[]> {
-  const { data, error } = await supabase.rpc("analytics_peak_hours", { p_days: days });
+  const { data, error } = await supabase.rpc("analytics_peak_hours", {
+    p_days: days,
+  });
   if (error) throw error;
-  return (data ?? []).map((r: any) => ({ hour: r.hour, orders: Number(r.orders) }));
+  return (data ?? []).map((r) => ({ hour: r.hour, orders: Number(r.orders) }));
 }
 
 export async function fetchCustomerGrowth(): Promise<GrowthPoint[]> {
   const { data, error } = await supabase.rpc("analytics_customer_growth");
   if (error) throw error;
-  return (data ?? []).map((r: any) => ({
+  return (data ?? []).map((r) => ({
     month: r.month,
     newCustomers: Number(r.newCustomers),
     returning: Number(r.returning),
@@ -1086,9 +1297,11 @@ export async function fetchCustomerGrowth(): Promise<GrowthPoint[]> {
 }
 
 export async function fetchPaymentSplit(days: number): Promise<PaymentSplit[]> {
-  const { data, error } = await supabase.rpc("analytics_payment_split", { p_days: days });
+  const { data, error } = await supabase.rpc("analytics_payment_split", {
+    p_days: days,
+  });
   if (error) throw error;
-  return (data ?? []).map((r: any) => ({ name: r.name, value: Number(r.value) }));
+  return (data ?? []).map((r) => ({ name: r.name, value: Number(r.value) }));
 }
 
 export async function fetchTopProducts(
@@ -1102,7 +1315,7 @@ export async function fetchTopProducts(
     p_direction: direction,
   });
   if (error) throw error;
-  return (data ?? []).map((r: any) => ({ name: r.name, sold: Number(r.sold) }));
+  return (data ?? []).map((r) => ({ name: r.name, sold: Number(r.sold) }));
 }
 
 // ============================================================
@@ -1147,12 +1360,17 @@ export async function createReportRow(row: {
   range: string;
   created_by_name: string;
 }) {
-  const { error } = await supabase.from("reports").insert({ ...row, status: "processing" });
+  const { error } = await supabase
+    .from("reports")
+    .insert({ ...row, status: "processing" });
   if (error) throw error;
 }
 
 export async function markReportReady(id: string) {
-  const { error } = await supabase.from("reports").update({ status: "ready" }).eq("id", id);
+  const { error } = await supabase
+    .from("reports")
+    .update({ status: "ready" })
+    .eq("id", id);
   if (error) throw error;
 }
 
@@ -1169,7 +1387,9 @@ export async function fetchReportItems(days: number) {
 }
 
 export async function fetchReportPayments(days: number) {
-  const { data, error } = await supabase.rpc("report_payments", { p_days: days });
+  const { data, error } = await supabase.rpc("report_payments", {
+    p_days: days,
+  });
   if (error) throw error;
   return data ?? [];
 }
