@@ -28,8 +28,15 @@ The root app on `overnight/frontend` started from `e9faf0c`. The nested `theapp/
 ## FE-02 — POS recording
 
 - POS now describes payment as manually collected and recorded, protects the pending sale from repeated submission and cart edits, and requires a valid placement response. The confirmation includes returned totals and submitted quantities. It omits stale catalog prices. The shared receipt labels pickup COD as Cash.
-- Files changed in `Record POS sales without claiming a payment charge`: `src/routes/{admin.pos,_shop.checkout}.tsx`, `src/components/shared/Receipt.tsx`, and `src/lib/pricing.ts`. Changed-file ESLint and `git diff --check` passed.
+- Files changed in `b553667` (`Record POS sales without claiming a payment charge`): `src/routes/{admin.pos,_shop.checkout}.tsx`, `src/components/shared/Receipt.tsx`, and `src/lib/pricing.ts`. Changed-file ESLint and `git diff --check` passed.
 - Mobile Chromium passed manager POS coverage for manual EasyPaisa, an incomplete placement response, returned totals and starting a new sale. No wallet or order request reached the configured service.
+
+## FE-02 — Staff order status and receipts
+
+- Orders distinguish loading, service failures and empty results. Manager cancellation is blocked through both staff controls. A status update is confirmed through the existing staff lookup before success is shown. A read-back can only verify the observable result; BE-03 still owns atomic, authorized transitions.
+- Staff receipt sheets use the same printable persisted snapshot and breakdown as signed-in customer receipts. The order list uses one column on narrow screens.
+- Files changed in `Verify staff order changes and reuse the printable receipt`: `src/routes/admin.orders.tsx` and `src/components/shared/Receipt.tsx`. Changed-file ESLint and `git diff --check` passed.
+- Desktop Chromium passed service outage/retry, manager cancellation guard, unconfirmed zero-row update, successful read-back, and print invocation against fixtures.
 
 ## Remaining dependencies
 

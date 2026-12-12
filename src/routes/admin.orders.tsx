@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
@@ -13,6 +13,7 @@ import {
   Store,
 } from "lucide-react";
 import { AdminPage } from "@/components/admin/AdminShell";
+import { Receipt } from "@/components/shared/Receipt";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -28,12 +29,21 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { useAuth } from "@/store/auth";
 import { cn } from "@/lib/utils";
 import { formatPKR } from "@/lib/format";
 import type { Order, OrderStatus } from "@/lib/types";
-import { fetchOrders, subscribeToOrders, updateOrderStatus } from "@/lib/api";
+import {
+  fetchOrders,
+  subscribeToOrders,
+  trackOrder,
+  updateOrderStatus,
+} from "@/lib/api";
 
 export const Route = createFileRoute("/admin/orders")({
   head: () => ({
@@ -41,17 +51,27 @@ export const Route = createFileRoute("/admin/orders")({
       { title: "Orders — PINDI CRUST Admin" },
       {
         name: "description",
-        content: "Track, filter and advance online and POS orders for PINDI CRUST in real time.",
+        content:
+          "Track, filter and advance online and POS orders for PINDI CRUST in real time.",
       },
       { name: "robots", content: "noindex" },
       { property: "og:title", content: "Orders — PINDI CRUST Admin" },
-      { property: "og:description", content: "Live order management console for PINDI CRUST." },
+      {
+        property: "og:description",
+        content: "Live order management console for PINDI CRUST.",
+      },
     ],
   }),
   component: OrdersPage,
 });
 
-const statusFlow: OrderStatus[] = ["pending", "preparing", "baking", "out_for_delivery", "delivered"];
+const statusFlow: OrderStatus[] = [
+  "pending",
+  "preparing",
+  "baking",
+  "out_for_delivery",
+  "delivered",
+];
 const statusLabel: Record<OrderStatus, string> = {
   pending: "Pending",
   preparing: "Preparing",
@@ -73,9 +93,20 @@ const statusFilters = ["all", ...statusFlow, "cancelled"] as const;
 
 function OrdersPage() {
   const role = useAuth((s) => s.role);
+  const userId = useAuth((s) => s.userId);
   const isManager = role === "manager";
   const queryClient = useQueryClient();
-  const { data = [] } = useQuery({ queryKey: ["orders"], queryFn: fetchOrders });
+  const {
+    data = [],
+    isLoading,
+    isError,
+    refetch,
+  } = useQuery({
+    queryKey: ["orders", userId, role],
+    queryFn: fetchOrders,
+  });
+  const pendingOrders = useRef(new Set<string>());
+  const [pendingOrderIds, setPendingOrderIds] = useState<string[]>([]);
 
   // Live updates: whenever an order or order_item changes anywhere (e.g. a new
   // online order comes in), refetch so this dashboard updates without a reload.
@@ -107,26 +138,59 @@ function OrdersPage() {
     return list;
   }, [data, query, status, source, sort]);
 
-  const setOrderStatus = async (o: Order, s: OrderStatus) => {
-    try {
-      await updateOrderStatus(o.id, s);
-      queryClient.invalidateQueries({ queryKey: ["orders"] });
-      toast.success(`${o.id} set to ${statusLabel[s]}`);
-    } catch (err) {
-      console.error(err);
-      toast.error(`Couldn't update ${o.id}`);
-    }
-  };
+  const setOrderStatus = async (order: Order, status: OrderStatus) => {
+    if (
+      order.status === status ||
+      order.status === "cancelled" ||
+      order.status === "delivered" ||
+      (isManager && status === "cancelled") ||
+      pendingOrders.current.has(order.id)
+    )
+      return;
 
-  const cancel = async (o: Order) => {
-    if (isManager) return;
-    await setOrderStatus(o, "cancelled");
+    pendingOrders.current.add(order.id);
+    setPendingOrderIds(Array.from(pendingOrders.current));
+    const isCurrentSession = () => {
+      const current = useAuth.getState();
+      return current.userId === userId && current.role === role;
+    };
+
+    try {
+      await updateOrderStatus(order.id, status);
+      if (!isCurrentSession()) return;
+      const persisted = await trackOrder(order.id);
+      if (!isCurrentSession()) return;
+      if (persisted?.id !== order.id || persisted.status !== status) {
+        toast.error("The updated order status could not be confirmed.");
+        return;
+      }
+
+      queryClient.setQueryData<Order[]>(["orders", userId, role], (orders) =>
+        orders?.map((existing) =>
+          existing.id === persisted.id
+            ? { ...existing, status: persisted.status }
+            : existing,
+        ),
+      );
+      toast.success(`${order.id} set to ${statusLabel[status]}`);
+    } catch {
+      if (isCurrentSession())
+        toast.error(`Couldn’t confirm the status of ${order.id}`);
+    } finally {
+      pendingOrders.current.delete(order.id);
+      setPendingOrderIds(Array.from(pendingOrders.current));
+      if (isCurrentSession())
+        void queryClient.invalidateQueries({ queryKey: ["orders"] });
+    }
   };
 
   const print = (o: Order) => setReceipt(o);
 
   return (
-    <AdminPage title="Orders" subtitle="All online and POS orders across PINDI CRUST.">
+    <AdminPage
+      title="Orders"
+      subtitle="All online and POS orders across PINDI CRUST."
+    >
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex min-w-0 items-center gap-2 rounded-xl border border-border bg-card px-3 py-2 sm:max-w-xs">
           <Search className="size-4 shrink-0 text-muted-foreground" />
@@ -139,7 +203,10 @@ function OrdersPage() {
           />
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Select value={source} onValueChange={(v) => setSource(v as typeof source)}>
+          <Select
+            value={source}
+            onValueChange={(v) => setSource(v as typeof source)}
+          >
             <SelectTrigger className="w-36" aria-label="Filter by source">
               <SelectValue placeholder="Source" />
             </SelectTrigger>
@@ -178,16 +245,33 @@ function OrdersPage() {
         ))}
       </div>
 
-      {filtered.length === 0 ? (
+      {isLoading ? (
+        <p className="mt-6 text-sm text-muted-foreground" role="status">
+          Loading orders…
+        </p>
+      ) : isError ? (
+        <div className="mt-6">
+          <p className="text-sm text-destructive" role="alert">
+            Orders couldn’t be loaded.
+          </p>
+          <Button className="mt-2" variant="outline" onClick={() => refetch()}>
+            Retry
+          </Button>
+        </div>
+      ) : filtered.length === 0 ? (
         <div className="mt-10 flex flex-col items-center gap-3 rounded-2xl border border-dashed border-border p-10 text-center">
           <span className="bg-muted grid size-14 place-items-center rounded-2xl text-muted-foreground">
             <ClipboardList className="size-6" />
           </span>
-          <p className="font-display text-lg font-bold">No orders match your filters</p>
-          <p className="text-sm text-muted-foreground">Try clearing the search or changing filters.</p>
+          <p className="font-display text-lg font-bold">
+            No orders match your filters
+          </p>
+          <p className="text-sm text-muted-foreground">
+            Try clearing the search or changing filters.
+          </p>
         </div>
       ) : (
-        <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-3 2xl:grid-cols-4">
+        <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
           {filtered.map((o) => (
             <div
               key={o.id}
@@ -200,13 +284,23 @@ function OrdersPage() {
                 <p className="truncate text-sm font-bold">{o.id}</p>
                 <Badge
                   variant="outline"
-                  className={cn("shrink-0 gap-1", o.source === "online" ? "text-primary" : "text-chart-2")}
+                  className={cn(
+                    "shrink-0 gap-1",
+                    o.source === "online" ? "text-primary" : "text-chart-2",
+                  )}
                 >
-                  {o.source === "online" ? <ShoppingCart className="size-3" /> : <Store className="size-3" />}
+                  {o.source === "online" ? (
+                    <ShoppingCart className="size-3" />
+                  ) : (
+                    <Store className="size-3" />
+                  )}
                   {o.source}
                 </Badge>
               </div>
-              <Badge className={cn("w-fit capitalize", statusTone[o.status])} variant="outline">
+              <Badge
+                className={cn("w-fit capitalize", statusTone[o.status])}
+                variant="outline"
+              >
                 {statusLabel[o.status]}
               </Badge>
               <div className="min-w-0">
@@ -220,14 +314,34 @@ function OrdersPage() {
               </p>
               <div className="flex items-center justify-between">
                 <p className="text-sm font-bold">{formatPKR(o.total)}</p>
-                <p className="text-[10px] text-muted-foreground">{o.placedAt}</p>
+                <p className="text-[10px] text-muted-foreground">
+                  {o.placedAt}
+                </p>
               </div>
               <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                <Button size="sm" variant="secondary" className="h-8 px-2 text-xs" onClick={() => setActive(o)}>
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  className="h-8 px-2 text-xs"
+                  onClick={() => setActive(o)}
+                >
                   Details
                 </Button>
-                <Select value={o.status} onValueChange={(v) => setOrderStatus(o, v as OrderStatus)}>
-                  <SelectTrigger className="h-8 w-[130px] text-xs" aria-label={`Change status for ${o.id}`}>
+                <Select
+                  value={o.status}
+                  onValueChange={(value) =>
+                    setOrderStatus(o, value as OrderStatus)
+                  }
+                  disabled={
+                    pendingOrderIds.includes(o.id) ||
+                    o.status === "delivered" ||
+                    o.status === "cancelled"
+                  }
+                >
+                  <SelectTrigger
+                    className="h-8 w-[130px] text-xs"
+                    aria-label={`Change status for ${o.id}`}
+                  >
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -236,7 +350,9 @@ function OrdersPage() {
                         {statusLabel[s]}
                       </SelectItem>
                     ))}
-                    <SelectItem value="cancelled">Cancelled</SelectItem>
+                    {(o.status === "cancelled" || !isManager) && (
+                      <SelectItem value="cancelled">Cancelled</SelectItem>
+                    )}
                   </SelectContent>
                 </Select>
                 <Button
@@ -256,14 +372,23 @@ function OrdersPage() {
                         variant="outline"
                         className="size-8 text-destructive"
                         aria-label={`Cancel ${o.id}`}
-                        disabled={isManager || o.status === "cancelled" || o.status === "delivered"}
-                        onClick={() => cancel(o)}
+                        disabled={
+                          isManager ||
+                          o.status === "cancelled" ||
+                          o.status === "delivered" ||
+                          pendingOrderIds.includes(o.id)
+                        }
+                        onClick={() => setOrderStatus(o, "cancelled")}
                       >
                         <Ban className="size-3.5" />
                       </Button>
                     </span>
                   </TooltipTrigger>
-                  {isManager && <TooltipContent>Managers cannot cancel orders</TooltipContent>}
+                  {isManager && (
+                    <TooltipContent>
+                      Managers cannot cancel orders
+                    </TooltipContent>
+                  )}
                 </Tooltip>
               </div>
             </div>
@@ -272,7 +397,10 @@ function OrdersPage() {
       )}
 
       <Sheet open={!!active} onOpenChange={(v) => !v && setActive(null)}>
-        <SheetContent className="w-full overflow-y-auto sm:max-w-md">
+        <SheetContent
+          className="w-full overflow-y-auto sm:max-w-md"
+          aria-describedby={undefined}
+        >
           {active && (
             <>
               <SheetHeader>
@@ -280,22 +408,31 @@ function OrdersPage() {
               </SheetHeader>
               <div className="mt-4 space-y-4">
                 <div>
-                  <p className="text-xs font-bold text-muted-foreground uppercase">Customer</p>
+                  <p className="text-xs font-bold text-muted-foreground uppercase">
+                    Customer
+                  </p>
                   <p className="text-sm font-semibold">{active.customer}</p>
                   <p className="flex items-center gap-1 text-xs text-muted-foreground">
                     <Phone className="size-3" /> {active.phone}
                   </p>
                   <p className="mt-1 flex items-start gap-1 text-xs text-muted-foreground">
-                    <MapPin className="mt-0.5 size-3 shrink-0" /> {active.address}
+                    <MapPin className="mt-0.5 size-3 shrink-0" />{" "}
+                    {active.address}
                   </p>
                 </div>
                 <div>
-                  <p className="text-xs font-bold text-muted-foreground uppercase">Items</p>
+                  <p className="text-xs font-bold text-muted-foreground uppercase">
+                    Items
+                  </p>
                   <ul className="mt-1 space-y-1 text-sm">
                     {active.items.map((i) => (
                       <li key={i.name} className="flex justify-between gap-2">
-                        <span className="min-w-0 truncate">{i.qty}× {i.name}</span>
-                        <span className="shrink-0">{formatPKR(i.price * i.qty)}</span>
+                        <span className="min-w-0 truncate">
+                          {i.qty}× {i.name}
+                        </span>
+                        <span className="shrink-0">
+                          {formatPKR(i.price * i.qty)}
+                        </span>
                       </li>
                     ))}
                   </ul>
@@ -305,13 +442,18 @@ function OrdersPage() {
                   </div>
                 </div>
                 <div>
-                  <p className="text-xs font-bold text-muted-foreground uppercase">Status timeline</p>
+                  <p className="text-xs font-bold text-muted-foreground uppercase">
+                    Status timeline
+                  </p>
                   <ol className="mt-2 space-y-2">
                     {statusFlow.map((s, i) => {
                       const activeIdx = statusFlow.indexOf(
-                        active.status === "cancelled" ? "pending" : active.status,
+                        active.status === "cancelled"
+                          ? "pending"
+                          : active.status,
                       );
-                      const reached = i <= activeIdx && active.status !== "cancelled";
+                      const reached =
+                        i <= activeIdx && active.status !== "cancelled";
                       return (
                         <li key={s} className="flex items-center gap-2 text-xs">
                           <span
@@ -320,7 +462,13 @@ function OrdersPage() {
                               reached ? "bg-primary" : "bg-muted",
                             )}
                           />
-                          <span className={reached ? "font-semibold" : "text-muted-foreground"}>
+                          <span
+                            className={
+                              reached
+                                ? "font-semibold"
+                                : "text-muted-foreground"
+                            }
+                          >
                             {statusLabel[s]}
                           </span>
                         </li>
@@ -341,40 +489,31 @@ function OrdersPage() {
       </Sheet>
 
       <Sheet open={!!receipt} onOpenChange={(v) => !v && setReceipt(null)}>
-        <SheetContent className="w-full overflow-y-auto sm:max-w-sm">
+        <SheetContent
+          className="w-full overflow-y-auto sm:max-w-sm print:static print:overflow-visible print:border-0 print:p-0"
+          aria-describedby={undefined}
+        >
           {receipt && (
             <>
               <SheetHeader>
                 <SheetTitle>Receipt — {receipt.id}</SheetTitle>
               </SheetHeader>
-              <div className="mt-4 space-y-4 font-mono text-xs">
-                <div className="text-center">
-                  <p className="font-display text-sm font-bold">PINDI CRUST</p>
-                  <p className="text-muted-foreground">{receipt.placedAt}</p>
-                </div>
-                <div className="border-t border-dashed border-border pt-2">
-                  <p>{receipt.customer}</p>
-                  <p className="text-muted-foreground">{receipt.phone}</p>
-                  {receipt.address && <p className="text-muted-foreground">{receipt.address}</p>}
-                </div>
-                <ul className="space-y-1 border-t border-dashed border-border pt-2">
-                  {receipt.items.map((i) => (
-                    <li key={i.name} className="flex justify-between gap-2">
-                      <span className="min-w-0 truncate">{i.qty}× {i.name}</span>
-                      <span className="shrink-0">{formatPKR(i.price * i.qty)}</span>
-                    </li>
-                  ))}
-                </ul>
-                <div className="flex justify-between border-t border-dashed border-border pt-2 text-sm font-bold">
-                  <span>Total</span>
-                  <span>{formatPKR(receipt.total)}</span>
-                </div>
-                <p className="pt-2 text-center text-muted-foreground">Thank you!</p>
-              </div>
-              <Button className="mt-4 w-full" size="sm" onClick={() => window.print()}>
-                <Printer className="mr-1 size-3.5" />
-                Print
-              </Button>
+              <Receipt
+                className="min-h-0 px-0 print:p-0"
+                showBack={false}
+                order={{
+                  ...receipt,
+                  placedAt: new Date(receipt.placedAtIso).toLocaleString(
+                    "en-PK",
+                    {
+                      dateStyle: "medium",
+                      timeStyle: "short",
+                      timeZone: "Asia/Karachi",
+                    },
+                  ),
+                  type: receipt.source === "pos" ? "pickup" : "delivery",
+                }}
+              />
             </>
           )}
         </SheetContent>

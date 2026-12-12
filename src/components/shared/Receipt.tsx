@@ -20,13 +20,14 @@ export interface ReceiptProps {
     tax?: number;
   };
   className?: string;
+  showBack?: boolean;
 }
 
 const Divider = () => (
   <hr className="border-t border-dashed border-black/80 my-2" />
 );
 
-export function Receipt({ order, className }: ReceiptProps) {
+export function Receipt({ order, className, showBack = true }: ReceiptProps) {
   const subtotal =
     order.subtotal ??
     order.items.reduce((sum, item) => sum + item.qty * item.price, 0);
@@ -53,18 +54,20 @@ export function Receipt({ order, className }: ReceiptProps) {
     >
       {/* ── Header bar ── */}
       <div className="flex items-center justify-between w-full max-w-xs mb-4 print:hidden">
-        <button
-          type="button"
-          onClick={() => window.history.back()}
-          className="inline-flex items-center gap-1.5 rounded-full bg-card px-3 py-1.5 text-xs font-medium text-foreground shadow-soft border border-border hover:bg-muted transition-all duration-200 active:scale-95"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          Back
-        </button>
+        {showBack && (
+          <button
+            type="button"
+            onClick={() => window.history.back()}
+            className="inline-flex items-center gap-1.5 rounded-full bg-card px-3 py-1.5 text-xs font-medium text-foreground shadow-soft border border-border hover:bg-muted transition-all duration-200 active:scale-95"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            Back
+          </button>
+        )}
         <button
           type="button"
           onClick={() => window.print()}
-          className="inline-flex items-center gap-1.5 rounded-full bg-card px-3 py-1.5 text-xs font-medium text-foreground shadow-soft border border-border hover:bg-muted transition-all duration-200 active:scale-95"
+          className="ml-auto inline-flex items-center gap-1.5 rounded-full bg-card px-3 py-1.5 text-xs font-medium text-foreground shadow-soft border border-border hover:bg-muted transition-all duration-200 active:scale-95"
         >
           <Printer className="h-3.5 w-3.5" />
           Print
