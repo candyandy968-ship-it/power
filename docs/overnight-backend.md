@@ -6,7 +6,7 @@ The branch started from `e9faf0c` after fetching current `main`. The startup che
 
 [API_CONTRACTS.md](API_CONTRACTS.md) records the observed client relations, projections, argument names and response shapes. Hosted column types, constraints, policies, function bodies, Auth configuration, data and migration history are unknown. The migrations implement a reconstructed **clean-project** schema from those contracts. UUID catalog/identity keys, numeric types, constraints, indexes, security rules, retry storage and operational rules are implementation decisions. They require comparison with a hosted schema-only snapshot before planning an upgrade.
 
-The configured Supabase Auth health request from the selected Cloud executor returned proxy CONNECT 403 and HTTP 000 despite the project API hostname appearing in the enforced allowlist. This is a proxy-path failure before an application response. It provides no evidence about project availability, credentials or PostgreSQL. No hosted SQL or data writes were run.
+Both the configured Supabase Auth health and PostgREST HTTP probes from the selected Cloud executor returned an Envoy CONNECT 403 before TLS despite the project API hostname appearing in the enforced allowlist. This is a proxy-path failure before an application response. This leaves hosted project availability and PostgreSQL access unverified. No hosted SQL or data writes were run.
 
 ## Milestones
 
@@ -16,11 +16,9 @@ The configured Supabase Auth health request from the selected Cloud executor ret
 | `20261212000200_access.sql` | Identity provisioning, role edit guard and audit, least-privilege grants and policies | `001_access.sql` passed under synthetic anon/customer/manager/admin/developer actors |
 | `20261212000300_settings.sql` | Versioned settings, storefront view, admin/developer settings RPCs | Migration applied. Order defaults verified by `002_orders.sql` |
 | `20261212000400_orders.sql` | Atomic order, snapshots and promo redemption, optional retry key, scoped tracking, audited transitions and notifications | `002_orders.sql` passed on PostgreSQL 17 |
-
 | `20261212000500_catalog_customer_data.sql` | Atomic staff category reorder, customer address defaults, aggregate own-order stats | `003_settings_and_records.sql` passed |
 | `20261212000600_reporting.sql` | Existing analytics/report RPCs with Karachi date boundaries, bounded date ranges, explicit cancellation treatment and trusted report author | `003_settings_and_records.sql` passed |
 | `20261212000700_communications.sql` | Durable contact inbox, administrator-only reads/handled state, bounded submission | `003_settings_and_records.sql` passed |
-
 | `20261212000800_operations.sql` | Staff kitchen queue without contact/payment details, guarded progression through existing order states | `004_kitchen.sql` passed |
 
 The legacy report RPCs take a number of days. The current UI's custom dates, calendar-quarter labels, export encoding and downloadable artifacts need the reporting frontend handoff. The contact inbox gives a submission receipt. An operator must be assigned to monitor the inbox before enabling public submissions. Outbound email delivery and sender abuse protection beyond the sender/global caps require deployment decisions.
@@ -56,4 +54,4 @@ The kitchen workflow uses the existing order states. The backend adapters and SQ
 
 Milestone commits: `1bd196b` (baseline, access, orders and settings), `02ef974` (records, reporting and contact). Use `git log --oneline origin/main..HEAD` for subsequent milestones.
 
-Focused backend ESLint passes. The root `tsc --noEmit` retains pre-existing errors in route-owned files. The Vercel-specific build with synthetic public variables passed the architect branch's asset, build metadata and Node SSR routing check. No Vercel deployment was requested or created. New hosted evidence would supersede assumptions above. Source rollout also requires release validation through Vercel and confirmation of the selected Vercel plan's eligibility for the intended use.
+Focused backend ESLint passes. The root `tsc --noEmit` retains five pre-existing diagnostics in the root error component, order success, receipt and tracking routes. The root-source ESLint scan reports 1,951 errors and seven warnings, primarily existing formatting findings. The Vercel-specific build with synthetic public variables passed the architect branch's asset, build metadata and Node SSR routing check. No Vercel deployment was requested or created. New hosted evidence would supersede assumptions above. Source rollout also requires release validation through Vercel and confirmation of the selected Vercel plan's eligibility for the intended use.

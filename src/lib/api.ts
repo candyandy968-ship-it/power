@@ -665,24 +665,41 @@ export async function updateOrderStatus(
   if (error) throw error;
 }
 
-/** Subscribes to live order changes. Call the returned function to unsubscribe (e.g. in a useEffect cleanup). */
+const orderListeners = new Set<() => void>();
+let ordersChannel: ReturnType<typeof supabase.channel> | undefined;
+let ordersChannelSequence = 0;
+
+function notifyOrderListeners() {
+  for (const listener of orderListeners) listener();
+}
+
+/** Shares a Realtime subscription across mounted order consumers. */
 export function subscribeToOrders(onChange: () => void): () => void {
-  const channel = supabase
-    .channel("orders-realtime")
+  const listener = () => onChange();
+  orderListeners.add(listener);
+  ordersChannel ??= supabase
+    .channel(`orders-realtime-${++ordersChannelSequence}`)
     .on(
       "postgres_changes",
       { event: "*", schema: "public", table: "orders" },
-      onChange,
+      notifyOrderListeners,
     )
     .on(
       "postgres_changes",
       { event: "*", schema: "public", table: "order_items" },
-      onChange,
+      notifyOrderListeners,
     )
-    .subscribe();
+    .subscribe((status) => {
+      if (status === "SUBSCRIBED") notifyOrderListeners();
+    });
 
   return () => {
-    supabase.removeChannel(channel);
+    orderListeners.delete(listener);
+    if (orderListeners.size === 0 && ordersChannel) {
+      const closingChannel = ordersChannel;
+      ordersChannel = undefined;
+      void supabase.removeChannel(closingChannel);
+    }
   };
 }
 

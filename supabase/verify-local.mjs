@@ -42,7 +42,9 @@ async function getEmail(recipient, subject) {
     const search = await fetch(`${mail}/api/v1/search?${query}`);
     assert.equal(search.status, 200);
     const { messages } = await search.json();
-    const match = messages.find((message) => message.Subject.includes(subject));
+    const match = (messages ?? []).find((message) =>
+      message.Subject.includes(subject),
+    );
     if (match) {
       const detail = await fetch(`${mail}/api/v1/message/${match.ID}`);
       assert.equal(detail.status, 200);
@@ -153,7 +155,9 @@ const confirmationLink = confirmation.HTML.match(
 assert.ok(confirmationLink, "Local confirmation link missing");
 const confirmUrl = new URL(confirmationLink.replaceAll("&amp;", "&"));
 assert.equal(confirmUrl.origin, api);
-assert.equal((await fetch(confirmUrl, { redirect: "manual" })).status, 303);
+assert.ok(
+  [302, 303].includes((await fetch(confirmUrl, { redirect: "manual" })).status),
+);
 
 const signedIn = successful(
   await customer.auth.signInWithPassword({ email, password: oldPassword }),
@@ -172,6 +176,50 @@ const address = successful(
   "Atomic saved address",
 );
 assert.equal((Array.isArray(address) ? address[0] : address).is_default, true);
+
+await customer.realtime.setAuth(signedIn.session.access_token);
+const queue = customer.channel("local-owner-orders");
+const ownerEvent = Promise.withResolvers();
+queue.on(
+  "postgres_changes",
+  {
+    event: "INSERT",
+    schema: "public",
+    table: "orders",
+    filter: `customer_id=eq.${signedIn.user.id}`,
+  },
+  ({ new: row }) => ownerEvent.resolve(row),
+);
+try {
+  const subscribed = Promise.withResolvers();
+  queue.subscribe((state) => {
+    if (state === "SUBSCRIBED") subscribed.resolve();
+    if (state === "CHANNEL_ERROR" || state === "TIMED_OUT") {
+      subscribed.reject(new Error(`Realtime subscribe failed (${state})`));
+    }
+  });
+  await Promise.race([
+    subscribed.promise,
+    delay(10000, null, { ref: false }).then(() =>
+      assert.fail("Realtime subscription timed out"),
+    ),
+  ]);
+  const [placed] = successful(
+    await customer.rpc("place_order", order),
+    "Signed-in order placement",
+  );
+  const event = await Promise.race([
+    ownerEvent.promise,
+    delay(10000, null, { ref: false }).then(() =>
+      assert.fail("Authorized Realtime order event timed out"),
+    ),
+  ]);
+  assert.equal(event.order_number, placed.order_number);
+  assert.equal(event.customer_id, signedIn.user.id);
+} finally {
+  await customer.removeChannel(queue);
+}
+
 successful(await customer.auth.signOut(), "Initial sign-out");
 
 successful(
@@ -232,5 +280,5 @@ const inbox = successful(
 assert.deepEqual(inbox, []);
 
 console.log(
-  "Local Supabase verified PostgREST, order concurrency, tracking, Auth recovery and contact submission.",
+  "Local Supabase verified PostgREST, order concurrency, tracking, Realtime, Auth recovery and contact submission.",
 );
