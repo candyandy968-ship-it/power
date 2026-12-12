@@ -116,3 +116,10 @@ These consumers run on `overnight/frontend-integration`, stacked over `overnight
 
 - `src/routes/forgot-password.tsx` uses the backend Auth adapter for account-neutral reset requests and password updates. It consumes the one-time proof from the fragment, removes it from the browser address, and keeps it only in component memory.
 - Isolated mobile Chromium verified request failure with retained email, neutral acknowledgement, proof removal, rejected proof, password update acknowledgement and a rejected replay. These checks used intercepted responses. Hosted callback origin, recovery template and SMTP require separate verification.
+
+### FE-01/02 — Staff capability and status alignment
+
+- The integrated worktree includes backend revision `836f3ee`. Activity Logs and staff management permissions follow its actor matrix. Existing browser permissions migrate to include the newly approved sections without granting them to managers. Admins can assign/remove manager access and developers control privileged roles.
+- Orders offer the permitted next stage and use the typed status mutation and persisted read-back. Admin/developer POS reads restricted settings and respects configured pauses and available payment methods. Manager POS relies on backend enforcement because the settings read is admin/developer-only.
+- Files changed in `Align staff actions with verified backend permissions`: `src/lib/modules.ts`, `src/store/permissions.ts`, and `src/routes/admin.{orders,pos,users}.tsx`.
+- Isolated Chromium passed migration from old visibility preferences, direct-route actor checks, restricted promotion controls, restricted status choices, status/read-back behavior, receipt printing and paused POS. Changed-file ESLint and `git diff --check` passed.

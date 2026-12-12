@@ -61,7 +61,9 @@ const staffRoles: StaffRole[] = ["manager", "admin", "developer"];
 
 function UsersPage() {
   const { role, userId: currentUserId } = useAuth();
-  const canManage = role === "developer";
+  const canManage = role === "developer" || role === "admin";
+  const assignableRoles =
+    role === "admin" ? (["manager"] as const) : staffRoles;
   const [users, setUsers] = useState<Profile[]>([]);
   const [loading, setLoading] = useState(true);
   const [open, setOpen] = useState(false);
@@ -82,7 +84,12 @@ function UsersPage() {
   useEffect(loadUsers, []);
 
   const promote = async () => {
-    if (!canManage || saving) return;
+    if (
+      !canManage ||
+      saving ||
+      !assignableRoles.some((staffRole) => staffRole === draft.role)
+    )
+      return;
     const email = draft.email.trim();
     if (!email) {
       toast.error("Email is required");
@@ -99,6 +106,16 @@ function UsersPage() {
       }
       if (profile.id === currentUserId) {
         toast.error("You can’t change your own role.");
+        return;
+      }
+      if (
+        role === "admin" &&
+        profile.role !== "customer" &&
+        profile.role !== "manager"
+      ) {
+        toast.error(
+          "Only developers can change administrator and developer roles.",
+        );
         return;
       }
       await updateProfileRole(profile.id, draft.role);
@@ -118,6 +135,12 @@ function UsersPage() {
   };
 
   const remove = async (u: Profile) => {
+    if (
+      !canManage ||
+      u.id === currentUserId ||
+      (role === "admin" && u.role !== "manager")
+    )
+      return;
     try {
       await updateProfileRole(u.id, "customer");
       const updated = await findProfileByEmail(u.email);
@@ -197,7 +220,9 @@ function UsersPage() {
                   variant="ghost"
                   aria-label={`Remove ${u.email}`}
                   disabled={
-                    !canManage || u.role === "admin" || u.id === currentUserId
+                    !canManage ||
+                    (role === "admin" && u.role !== "manager") ||
+                    u.id === currentUserId
                   }
                   title={
                     u.id === currentUserId
@@ -245,7 +270,7 @@ function UsersPage() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {staffRoles.map((r) => (
+                  {assignableRoles.map((r) => (
                     <SelectItem key={r} value={r} className="capitalize">
                       {r}
                     </SelectItem>

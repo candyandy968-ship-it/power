@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
@@ -37,6 +37,7 @@ import { formatPKR } from "@/lib/format";
 import { hasConfirmedPlacement } from "@/lib/pricing";
 import { storeInfo } from "@/lib/store-config";
 import type { Product } from "@/lib/types";
+import { fetchStoreSettings } from "@/lib/settings-api";
 import { useOrderAttempt } from "@/hooks/use-order-attempt";
 import { useAuth } from "@/store/auth";
 
@@ -90,6 +91,16 @@ function PosPage() {
   const userId = useAuth((s) => s.userId);
   const canDiscount = role === "admin" || role === "developer";
   const queryClient = useQueryClient();
+  const {
+    data: settings,
+    isLoading: settingsLoading,
+    isError: settingsUnavailable,
+    refetch: retrySettings,
+  } = useQuery({
+    queryKey: ["store-settings", userId, role],
+    queryFn: fetchStoreSettings,
+    enabled: canDiscount,
+  });
 
   const {
     data: products = [],
@@ -113,6 +124,20 @@ function PosPage() {
   const recordingLock = useRef(false);
   const { getRetryKey, resetAttempt } = useOrderAttempt();
   const [sale, setSale] = useState<Sale | null>(null);
+
+  const paymentAvailable =
+    !settings || settings.pos_methods.includes(paymentToDb[payment]);
+  const canRecord =
+    !settingsLoading &&
+    !settingsUnavailable &&
+    settings?.pos_open !== false &&
+    paymentAvailable;
+  useEffect(() => {
+    if (!settings || settings.pos_methods.includes(paymentToDb[payment]))
+      return;
+    const first = settings.pos_methods[0];
+    if (first) setPayment(first === "cod" ? "cash" : first);
+  }, [settings, payment]);
 
   const filteredProducts = useMemo(() => {
     return products.filter((p) => {
@@ -167,7 +192,7 @@ function PosPage() {
       toast.error("Cart is empty");
       return;
     }
-    if (recordingLock.current || sale) return;
+    if (recordingLock.current || sale || !canRecord) return;
     recordingLock.current = true;
     setRecording(true);
     try {
@@ -423,25 +448,52 @@ function PosPage() {
                   { id: "easypaisa", label: "EasyPaisa", icon: Smartphone },
                   { id: "jazzcash", label: "JazzCash", icon: Smartphone },
                 ] as { id: PosPayment; label: string; icon: typeof Banknote }[]
-              ).map((m) => (
-                <button
-                  key={m.id}
-                  aria-pressed={payment === m.id}
-                  disabled={recording}
-                  onClick={() => setPayment(m.id)}
-                  className={cn(
-                    "flex flex-col items-center gap-1 rounded-xl border px-2 py-2 text-[11px] font-semibold transition-colors",
-                    payment === m.id
-                      ? "border-transparent bg-primary text-primary-foreground"
-                      : "border-border bg-card text-muted-foreground",
-                  )}
-                >
-                  <m.icon className="size-4" />
-                  {m.label}
-                </button>
-              ))}
+              )
+                .filter(
+                  (method) =>
+                    !settings ||
+                    settings.pos_methods.includes(paymentToDb[method.id]),
+                )
+                .map((m) => (
+                  <button
+                    key={m.id}
+                    aria-pressed={payment === m.id}
+                    disabled={recording}
+                    onClick={() => setPayment(m.id)}
+                    className={cn(
+                      "flex flex-col items-center gap-1 rounded-xl border px-2 py-2 text-[11px] font-semibold transition-colors",
+                      payment === m.id
+                        ? "border-transparent bg-primary text-primary-foreground"
+                        : "border-border bg-card text-muted-foreground",
+                    )}
+                  >
+                    <m.icon className="size-4" />
+                    {m.label}
+                  </button>
+                ))}
             </div>
 
+            {!canRecord && (
+              <div className="mt-3 text-sm text-muted-foreground" role="status">
+                {settingsLoading
+                  ? "Loading point-of-sale settings…"
+                  : settingsUnavailable
+                    ? "Point-of-sale settings are unavailable."
+                    : settings?.pos_open === false
+                      ? "Point-of-sale ordering is paused."
+                      : "No point-of-sale payment methods are available."}
+                {settingsUnavailable && (
+                  <Button
+                    className="ml-2"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => retrySettings()}
+                  >
+                    Retry
+                  </Button>
+                )}
+              </div>
+            )}
             <p className="mt-3 text-xs text-muted-foreground">
               Collect or confirm payment separately, then record the sale here.
             </p>
@@ -449,7 +501,7 @@ function PosPage() {
               variant="hero"
               className="mt-3 w-full"
               onClick={recordSale}
-              disabled={recording || cart.length === 0}
+              disabled={recording || cart.length === 0 || !canRecord}
             >
               {recording ? "Recording…" : "Record sale"}
             </Button>

@@ -91,6 +91,12 @@ const statusTone: Record<OrderStatus, string> = {
 
 const statusFilters = ["all", ...statusFlow, "cancelled"] as const;
 
+function nextOrderStatus(order: Order): OrderStatus | undefined {
+  if (order.status === "baking" && order.source === "pos") return "delivered";
+  const index = statusFlow.indexOf(order.status);
+  return index < 0 ? undefined : statusFlow[index + 1];
+}
+
 function OrdersPage() {
   const role = useAuth((s) => s.role);
   const userId = useAuth((s) => s.userId);
@@ -143,7 +149,9 @@ function OrdersPage() {
       order.status === status ||
       order.status === "cancelled" ||
       order.status === "delivered" ||
-      (isManager && status === "cancelled") ||
+      (status === "cancelled"
+        ? isManager
+        : status !== nextOrderStatus(order)) ||
       pendingOrders.current.has(order.id)
     )
       return;
@@ -272,127 +280,126 @@ function OrdersPage() {
         </div>
       ) : (
         <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-          {filtered.map((o) => (
-            <div
-              key={o.id}
-              className={cn(
-                "flex min-w-0 flex-col gap-2 rounded-2xl border bg-card p-3 shadow-soft transition-shadow hover:shadow-lift sm:p-4",
-                "border-border",
-              )}
-            >
-              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
-                <p className="truncate text-sm font-bold">{o.id}</p>
-                <Badge
-                  variant="outline"
-                  className={cn(
-                    "shrink-0 gap-1",
-                    o.source === "online" ? "text-primary" : "text-chart-2",
-                  )}
-                >
-                  {o.source === "online" ? (
-                    <ShoppingCart className="size-3" />
-                  ) : (
-                    <Store className="size-3" />
-                  )}
-                  {o.source}
-                </Badge>
-              </div>
-              <Badge
-                className={cn("w-fit capitalize", statusTone[o.status])}
-                variant="outline"
+          {filtered.map((o) => {
+            const nextStatus = nextOrderStatus(o);
+            return (
+              <div
+                key={o.id}
+                className={cn(
+                  "flex min-w-0 flex-col gap-2 rounded-2xl border bg-card p-3 shadow-soft transition-shadow hover:shadow-lift sm:p-4",
+                  "border-border",
+                )}
               >
-                {statusLabel[o.status]}
-              </Badge>
-              <div className="min-w-0">
-                <p className="truncate text-xs font-semibold">{o.customer}</p>
-                <p className="flex items-center gap-1 truncate text-[11px] text-muted-foreground">
-                  <Phone className="size-3 shrink-0" /> {o.phone}
-                </p>
-              </div>
-              <p className="truncate text-[11px] text-muted-foreground">
-                {o.items.map((i) => `${i.qty}× ${i.name}`).join(", ")}
-              </p>
-              <div className="flex items-center justify-between">
-                <p className="text-sm font-bold">{formatPKR(o.total)}</p>
-                <p className="text-[10px] text-muted-foreground">
-                  {o.placedAt}
-                </p>
-              </div>
-              <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                <Button
-                  size="sm"
-                  variant="secondary"
-                  className="h-8 px-2 text-xs"
-                  onClick={() => setActive(o)}
-                >
-                  Details
-                </Button>
-                <Select
-                  value={o.status}
-                  onValueChange={(value) =>
-                    setOrderStatus(o, value as OrderStatus)
-                  }
-                  disabled={
-                    pendingOrderIds.includes(o.id) ||
-                    o.status === "delivered" ||
-                    o.status === "cancelled"
-                  }
-                >
-                  <SelectTrigger
-                    className="h-8 w-[130px] text-xs"
-                    aria-label={`Change status for ${o.id}`}
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {statusFlow.map((s) => (
-                      <SelectItem key={s} value={s}>
-                        {statusLabel[s]}
-                      </SelectItem>
-                    ))}
-                    {(o.status === "cancelled" || !isManager) && (
-                      <SelectItem value="cancelled">Cancelled</SelectItem>
+                <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-2">
+                  <p className="truncate text-sm font-bold">{o.id}</p>
+                  <Badge
+                    variant="outline"
+                    className={cn(
+                      "shrink-0 gap-1",
+                      o.source === "online" ? "text-primary" : "text-chart-2",
                     )}
-                  </SelectContent>
-                </Select>
-                <Button
-                  size="icon"
+                  >
+                    {o.source === "online" ? (
+                      <ShoppingCart className="size-3" />
+                    ) : (
+                      <Store className="size-3" />
+                    )}
+                    {o.source}
+                  </Badge>
+                </div>
+                <Badge
+                  className={cn("w-fit capitalize", statusTone[o.status])}
                   variant="outline"
-                  className="size-8"
-                  aria-label={`Print receipt for ${o.id}`}
-                  onClick={() => print(o)}
                 >
-                  <Printer className="size-3.5" />
-                </Button>
-                <Tooltip>
-                  <TooltipTrigger asChild>
-                    <span>
-                      <Button
-                        size="icon"
-                        variant="outline"
-                        className="size-8 text-destructive"
-                        aria-label={`Cancel ${o.id}`}
-                        disabled={
-                          isManager ||
-                          o.status === "cancelled" ||
-                          o.status === "delivered" ||
-                          pendingOrderIds.includes(o.id)
-                        }
-                        onClick={() => setOrderStatus(o, "cancelled")}
+                  {statusLabel[o.status]}
+                </Badge>
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-semibold">{o.customer}</p>
+                  <p className="flex items-center gap-1 truncate text-[11px] text-muted-foreground">
+                    <Phone className="size-3 shrink-0" /> {o.phone}
+                  </p>
+                </div>
+                <p className="truncate text-[11px] text-muted-foreground">
+                  {o.items.map((i) => `${i.qty}× ${i.name}`).join(", ")}
+                </p>
+                <div className="flex items-center justify-between">
+                  <p className="text-sm font-bold">{formatPKR(o.total)}</p>
+                  <p className="text-[10px] text-muted-foreground">
+                    {o.placedAt}
+                  </p>
+                </div>
+                <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                  <Button
+                    size="sm"
+                    variant="secondary"
+                    className="h-8 px-2 text-xs"
+                    onClick={() => setActive(o)}
+                  >
+                    Details
+                  </Button>
+                  {nextStatus && (
+                    <Select
+                      value={o.status}
+                      onValueChange={(value) =>
+                        setOrderStatus(o, value as OrderStatus)
+                      }
+                      disabled={pendingOrderIds.includes(o.id)}
+                    >
+                      <SelectTrigger
+                        className="h-8 w-[130px] text-xs"
+                        aria-label={`Change status for ${o.id}`}
                       >
-                        <Ban className="size-3.5" />
-                      </Button>
-                    </span>
-                  </TooltipTrigger>
-                  {isManager && (
-                    <TooltipContent>
-                      Managers cannot cancel orders
-                    </TooltipContent>
+                        <SelectValue />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={o.status}>
+                          {statusLabel[o.status]}
+                        </SelectItem>
+                        <SelectItem value={nextStatus}>
+                          {statusLabel[nextStatus]}
+                        </SelectItem>
+                      </SelectContent>
+                    </Select>
                   )}
-                </Tooltip>
+                  <Button
+                    size="icon"
+                    variant="outline"
+                    className="size-8"
+                    aria-label={`Print receipt for ${o.id}`}
+                    onClick={() => print(o)}
+                  >
+                    <Printer className="size-3.5" />
+                  </Button>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <span>
+                        <Button
+                          size="icon"
+                          variant="outline"
+                          className="size-8 text-destructive"
+                          aria-label={`Cancel ${o.id}`}
+                          disabled={
+                            isManager ||
+                            o.status === "cancelled" ||
+                            o.status === "delivered" ||
+                            pendingOrderIds.includes(o.id)
+                          }
+                          onClick={() => setOrderStatus(o, "cancelled")}
+                        >
+                          <Ban className="size-3.5" />
+                        </Button>
+                      </span>
+                    </TooltipTrigger>
+                    {isManager && (
+                      <TooltipContent>
+                        Managers cannot cancel orders
+                      </TooltipContent>
+                    )}
+                  </Tooltip>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 

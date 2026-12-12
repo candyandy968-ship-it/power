@@ -26,6 +26,7 @@ export type ModuleId =
   | "staff"
   | "themes"
   | "settings"
+  | "logs"
   | "developer"
   | "reviews"
   | "addons"
@@ -205,6 +206,14 @@ export const allModules: ModuleDef[] = [
     description: "Application settings",
   },
   {
+    id: "logs",
+    label: "Activity Logs",
+    icon: "Activity",
+    group: "Governance",
+    route: "/admin/logs",
+    description: "Review available activity and audit entries",
+  },
+  {
     id: "developer",
     label: "Developer Tools",
     icon: "Code",
@@ -242,6 +251,7 @@ export const defaultRoleModules: Record<StaffRole, ModuleId[]> = {
     "payments",
     "staff",
     "settings",
+    "logs",
     "developer",
   ],
   admin: [
@@ -264,6 +274,8 @@ export const defaultRoleModules: Record<StaffRole, ModuleId[]> = {
     "store",
     "payments",
     "settings",
+    "staff",
+    "logs",
   ],
   manager: [
     "dashboard",
