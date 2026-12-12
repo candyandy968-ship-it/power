@@ -15,8 +15,15 @@ The root app on `overnight/frontend` started from `e9faf0c`. The nested `theapp/
 
 - Checkout preserves the cart and fields on placement failure, prevents concurrent submits in the mounted form, and shows returned totals only after the existing placement adapter acknowledges the order. The confirmation is scoped to the active identity, lives in memory, and falls back to tracking on a direct URL or refresh.
 - The checkout estimate is labeled and the decorative wallet QR was removed. Wallet transactions use the existing manual reference workflow.
-- Files changed in `Show order confirmation only after placement`: `src/routes/_shop.{checkout,order-success}.tsx`. Changed-file ESLint and `git diff --check` passed, and two frontend TypeScript diagnostics were resolved.
+- Files changed in `099b9fa` (`Show order confirmation only after placement`): `src/routes/_shop.{checkout,order-success}.tsx`. Changed-file ESLint and `git diff --check` passed, and two frontend TypeScript diagnostics were resolved.
 - Mobile Chromium passed fixture coverage for rejected placement, retry with retained input, returned amounts, cart clearing, spoofed URL, and refresh. No order was placed against the configured service.
+
+## FE-02 — Tracking and receipt lookup
+
+- Guest tracking waits for phone proof and sends it only with the existing tracking RPC. The React Query key uses a random attempt ID. Missing results and service failures are distinct, unsuccessful lookups stop polling, and guest tracking omits customer details. The deployed RPC projection and rate limits still need backend verification.
+- Receipt queries are separate from tracking and scoped to the signed-in identity and role. Guest receipts wait for BE-03's approved proof/projection. The signed-in receipt uses the persisted snapshot and the Karachi business timezone.
+- Files changed in `Separate guest tracking from receipt access`: `src/routes/_shop.{track,receipt}.tsx`. Changed-file ESLint and `git diff --check` passed. Three frontend TypeScript diagnostics were resolved.
+- Mobile Chromium passed fixture coverage for missing and rejected guest proof, RPC outage, successful terminal tracking, another-order reset, guest receipt denial, and owner receipt access.
 
 ## Remaining dependencies
 
