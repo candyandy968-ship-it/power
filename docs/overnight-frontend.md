@@ -111,3 +111,8 @@ These consumers run on `overnight/frontend-integration`, stacked over `overnight
 - Added `/admin/kitchen` using the verified clean-project queue projection and guarded transition RPC. Managers, admins and developers can see current tickets, quantities and add-ons. The queue refreshes on order events and polls as a fallback. The UI guards against stale reads and updates from another identity.
 - Files changed in `Add the staff kitchen queue`: `src/routes/admin.kitchen.tsx`, `src/lib/modules.ts`, and the generated `src/routeTree.gen.ts`.
 - Isolated mobile Chromium passed guest and customer denial, staff navigation, API error/retry, add-on display, stale transition rejection, successful progression and the empty queue. Actual hosted Kitchen availability remains unverified. Inventory and general Settings stay out of navigation pending approved scope and contracts.
+
+### FE-04 — Password recovery consumer
+
+- `src/routes/forgot-password.tsx` uses the backend Auth adapter for account-neutral reset requests and password updates. It consumes the one-time proof from the fragment, removes it from the browser address, and keeps it only in component memory.
+- Isolated mobile Chromium verified request failure with retained email, neutral acknowledgement, proof removal, rejected proof, password update acknowledgement and a rejected replay. These checks used intercepted responses. Hosted callback origin, recovery template and SMTP require separate verification.
