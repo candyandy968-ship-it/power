@@ -7,7 +7,6 @@ import {
   Image as ImageIcon,
   Palette,
   RotateCcw,
-  Save,
   Search,
   Type,
 } from "lucide-react";
@@ -34,11 +33,15 @@ export const Route = createFileRoute("/admin/brand")({
       { title: "Brand Management — PINDI CRUST Admin" },
       {
         name: "description",
-        content: "Visual CMS to edit the PINDI CRUST brand, hero, theme, footer, SEO and contact details.",
+        content:
+          "Visual CMS to edit the PINDI CRUST brand, hero, theme, footer, SEO and contact details.",
       },
       { name: "robots", content: "noindex" },
       { property: "og:title", content: "Brand Management — PINDI CRUST Admin" },
-      { property: "og:description", content: "Edit brand identity without touching code." },
+      {
+        property: "og:description",
+        content: "Edit brand identity without touching code.",
+      },
     ],
   }),
   component: BrandPage,
@@ -55,18 +58,30 @@ function Field({
 }) {
   return (
     <div className="space-y-1.5">
-      <Label className="text-xs font-bold tracking-wide uppercase">{label}</Label>
+      <Label className="text-xs font-bold tracking-wide uppercase">
+        {label}
+      </Label>
       {children}
       {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
     </div>
   );
 }
 
-function Panel({ title, icon, children }: { title: string; icon: React.ReactNode; children: React.ReactNode }) {
+function Panel({
+  title,
+  icon,
+  children,
+}: {
+  title: string;
+  icon: React.ReactNode;
+  children: React.ReactNode;
+}) {
   return (
     <section className="rounded-2xl border border-border bg-card p-5 shadow-soft">
       <div className="flex items-center gap-2.5">
-        <span className="bg-primary-soft grid size-9 place-items-center rounded-xl text-primary">{icon}</span>
+        <span className="bg-primary-soft grid size-9 place-items-center rounded-xl text-primary">
+          {icon}
+        </span>
         <h2 className="font-display text-base font-bold">{title}</h2>
       </div>
       <div className="mt-5 grid gap-4 sm:grid-cols-2">{children}</div>
@@ -82,7 +97,7 @@ function BrandPage() {
   return (
     <AdminPage
       title="Brand Management"
-      subtitle="A visual CMS for the entire storefront — no code required."
+      subtitle="Preview brand changes in this browser. Publishing to customers is unavailable."
       action={
         <div className="flex gap-2">
           <Button
@@ -91,13 +106,10 @@ function BrandPage() {
             disabled={isManager}
             onClick={() => {
               b.reset();
-              toast.success("Brand settings restored to defaults");
+              toast.success("This browser’s brand preview was reset");
             }}
           >
-            <RotateCcw className="size-4" /> Reset
-          </Button>
-          <Button variant="hero" className="gap-1.5" onClick={() => toast.success("Brand settings published")}>
-            <Save className="size-4" /> Publish
+            <RotateCcw className="size-4" /> Reset preview
           </Button>
         </div>
       }
@@ -114,27 +126,54 @@ function BrandPage() {
         <TabsContent value="identity" className="mt-5 space-y-4">
           <Panel title="Brand identity" icon={<Type className="size-4.5" />}>
             <Field label="Brand name">
-              <Input value={b.brandName} onChange={(e) => b.setField("brandName", e.target.value)} />
+              <Input
+                aria-label="Brand name"
+                value={b.brandName}
+                onChange={(e) => b.setField("brandName", e.target.value)}
+              />
             </Field>
             <Field label="Tagline">
-              <Input value={b.tagline} onChange={(e) => b.setField("tagline", e.target.value)} />
+              <Input
+                aria-label="Tagline"
+                value={b.tagline}
+                onChange={(e) => b.setField("tagline", e.target.value)}
+              />
             </Field>
-            <Field label="Logo URL" hint="Leave empty to use the built-in wordmark.">
-              <Input value={b.logoUrl} onChange={(e) => b.setField("logoUrl", e.target.value)} placeholder="https://…" />
+            <Field
+              label="Logo URL"
+              hint="Leave empty to use the built-in wordmark."
+            >
+              <Input
+                aria-label="Logo URL"
+                value={b.logoUrl}
+                onChange={(e) => b.setField("logoUrl", e.target.value)}
+                placeholder="https://…"
+              />
             </Field>
             <Field label="Favicon URL">
-              <Input value={b.faviconUrl} onChange={(e) => b.setField("faviconUrl", e.target.value)} placeholder="/favicon.ico" />
+              <Input
+                aria-label="Favicon URL"
+                value={b.faviconUrl}
+                onChange={(e) => b.setField("faviconUrl", e.target.value)}
+                placeholder="/favicon.ico"
+              />
             </Field>
           </Panel>
 
           <Panel title="Announcement bar" icon={<Globe className="size-4.5" />}>
             <Field label="Message">
-              <Input value={b.announcement} onChange={(e) => b.setField("announcement", e.target.value)} />
+              <Input
+                aria-label="Message"
+                value={b.announcement}
+                onChange={(e) => b.setField("announcement", e.target.value)}
+              />
             </Field>
             <div className="flex items-center justify-between rounded-xl border border-border bg-surface px-4 py-3">
               <div className="min-w-0">
                 <p className="text-sm font-semibold">Show announcement</p>
-                <p className="text-xs text-muted-foreground">Displays above the storefront header.</p>
+                <p className="text-xs text-muted-foreground">
+                  Displays above the storefront header.
+                </p>
               </div>
               <Switch
                 checked={b.announcementEnabled}
@@ -148,29 +187,56 @@ function BrandPage() {
         <TabsContent value="home" className="mt-5 space-y-4">
           <Panel title="Hero banner" icon={<ImageIcon className="size-4.5" />}>
             <Field label="Heading">
-              <Input value={b.heroHeading} onChange={(e) => b.setField("heroHeading", e.target.value)} />
+              <Input
+                aria-label="Heading"
+                value={b.heroHeading}
+                onChange={(e) => b.setField("heroHeading", e.target.value)}
+              />
             </Field>
             <Field label="CTA label">
-              <Input value={b.heroCta} onChange={(e) => b.setField("heroCta", e.target.value)} />
+              <Input
+                aria-label="CTA label"
+                value={b.heroCta}
+                onChange={(e) => b.setField("heroCta", e.target.value)}
+              />
             </Field>
             <Field label="Subheading">
-              <Textarea rows={2} value={b.heroSubheading} onChange={(e) => b.setField("heroSubheading", e.target.value)} />
+              <Textarea
+                aria-label="Subheading"
+                rows={2}
+                value={b.heroSubheading}
+                onChange={(e) => b.setField("heroSubheading", e.target.value)}
+              />
             </Field>
-            <Field label="Hero image URL" hint="Leave empty to use the default oven photography.">
-              <Input value={b.heroImage} onChange={(e) => b.setField("heroImage", e.target.value)} placeholder="https://…" />
+            <Field
+              label="Hero image URL"
+              hint="Leave empty to use the default oven photography."
+            >
+              <Input
+                aria-label="Hero image URL"
+                value={b.heroImage}
+                onChange={(e) => b.setField("heroImage", e.target.value)}
+                placeholder="https://…"
+              />
             </Field>
           </Panel>
 
           <section className="rounded-2xl border border-border bg-card p-5 shadow-soft">
-            <h2 className="font-display text-base font-bold">Homepage sections</h2>
-            <p className="mt-1 text-sm text-muted-foreground">Reorder and toggle what customers see.</p>
+            <h2 className="font-display text-base font-bold">
+              Homepage sections
+            </h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Reorder and toggle what customers see.
+            </p>
             <ul className="mt-4 space-y-2">
               {b.homeSections.map((s, i) => (
                 <li
                   key={s.id}
                   className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-xl border border-border bg-surface px-3 py-2.5"
                 >
-                  <p className="min-w-0 truncate text-sm font-semibold">{s.label}</p>
+                  <p className="min-w-0 truncate text-sm font-semibold">
+                    {s.label}
+                  </p>
                   <div className="flex items-center gap-1">
                     <Button
                       size="icon"
@@ -196,7 +262,9 @@ function BrandPage() {
                       onCheckedChange={(v) =>
                         b.setField(
                           "homeSections",
-                          b.homeSections.map((x) => (x.id === s.id ? { ...x, enabled: v } : x)),
+                          b.homeSections.map((x) =>
+                            x.id === s.id ? { ...x, enabled: v } : x,
+                          ),
                         )
                       }
                     />
@@ -225,17 +293,30 @@ function BrandPage() {
                     onChange={(e) => b.setField(key, e.target.value)}
                     className="size-10 shrink-0 cursor-pointer rounded-lg border border-border bg-transparent"
                   />
-                  <Input value={b[key]} onChange={(e) => b.setField(key, e.target.value)} />
+                  <Input
+                    aria-label={`${label} hex value`}
+                    value={b[key]}
+                    onChange={(e) => b.setField(key, e.target.value)}
+                  />
                 </div>
               </Field>
             ))}
             <Field label="Display font">
-              <Select value={b.font} onValueChange={(v) => b.setField("font", v)}>
-                <SelectTrigger>
+              <Select
+                value={b.font}
+                onValueChange={(v) => b.setField("font", v)}
+              >
+                <SelectTrigger aria-label="Display font">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {["Poppins", "Inter", "Sora", "Playfair Display", "Manrope"].map((f) => (
+                  {[
+                    "Poppins",
+                    "Inter",
+                    "Sora",
+                    "Playfair Display",
+                    "Manrope",
+                  ].map((f) => (
                     <SelectItem key={f} value={f}>
                       {f}
                     </SelectItem>
@@ -244,8 +325,13 @@ function BrandPage() {
               </Select>
             </Field>
             <Field label="Button style">
-              <Select value={b.buttonStyle} onValueChange={(v) => b.setField("buttonStyle", v as typeof b.buttonStyle)}>
-                <SelectTrigger>
+              <Select
+                value={b.buttonStyle}
+                onValueChange={(v) =>
+                  b.setField("buttonStyle", v as typeof b.buttonStyle)
+                }
+              >
+                <SelectTrigger aria-label="Button style">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -256,24 +342,39 @@ function BrandPage() {
               </Select>
             </Field>
             <Field label="Corner radius">
-              <Input value={b.radius} onChange={(e) => b.setField("radius", e.target.value)} />
+              <Input
+                aria-label="Corner radius"
+                value={b.radius}
+                onChange={(e) => b.setField("radius", e.target.value)}
+              />
             </Field>
           </Panel>
 
           <div className="rounded-2xl border border-border bg-card p-5 shadow-soft">
-            <p className="text-xs font-bold tracking-wide uppercase text-muted-foreground">Live preview</p>
+            <p className="text-xs font-bold tracking-wide uppercase text-muted-foreground">
+              Live preview
+            </p>
             <div
               className="mt-3 rounded-2xl p-6 shadow-soft"
-              style={{ background: `linear-gradient(135deg, ${b.primaryColor}, ${b.accentColor})` }}
+              style={{
+                background: `linear-gradient(135deg, ${b.primaryColor}, ${b.accentColor})`,
+              }}
             >
-              <p className="font-display text-lg font-bold text-white">{b.brandName}</p>
+              <p className="font-display text-lg font-bold text-white">
+                {b.brandName}
+              </p>
               <p className="text-sm text-white/85">{b.tagline}</p>
               <span
                 className="mt-4 inline-block px-4 py-2 text-sm font-bold"
                 style={{
                   background: b.surfaceColor,
                   color: b.primaryColor,
-                  borderRadius: b.buttonStyle === "pill" ? "999px" : b.buttonStyle === "square" ? "4px" : b.radius,
+                  borderRadius:
+                    b.buttonStyle === "pill"
+                      ? "999px"
+                      : b.buttonStyle === "square"
+                        ? "4px"
+                        : b.radius,
                 }}
               >
                 {b.heroCta}
@@ -285,63 +386,131 @@ function BrandPage() {
         <TabsContent value="contact" className="mt-5 space-y-4">
           <Panel title="Contact details" icon={<Globe className="size-4.5" />}>
             <Field label="Phone">
-              <Input value={b.contactPhone} onChange={(e) => b.setField("contactPhone", e.target.value)} />
+              <Input
+                aria-label="Phone"
+                value={b.contactPhone}
+                onChange={(e) => b.setField("contactPhone", e.target.value)}
+              />
             </Field>
             <Field label="Email">
-              <Input value={b.contactEmail} onChange={(e) => b.setField("contactEmail", e.target.value)} />
+              <Input
+                aria-label="Email"
+                value={b.contactEmail}
+                onChange={(e) => b.setField("contactEmail", e.target.value)}
+              />
             </Field>
             <Field label="Address">
-              <Input value={b.contactAddress} onChange={(e) => b.setField("contactAddress", e.target.value)} />
+              <Input
+                aria-label="Address"
+                value={b.contactAddress}
+                onChange={(e) => b.setField("contactAddress", e.target.value)}
+              />
             </Field>
             <Field label="Business hours">
-              <Input value={b.hours} onChange={(e) => b.setField("hours", e.target.value)} />
+              <Input
+                aria-label="Business hours"
+                value={b.hours}
+                onChange={(e) => b.setField("hours", e.target.value)}
+              />
             </Field>
             <Field label="Google Maps URL">
-              <Input value={b.mapsUrl} onChange={(e) => b.setField("mapsUrl", e.target.value)} />
+              <Input
+                aria-label="Google Maps URL"
+                value={b.mapsUrl}
+                onChange={(e) => b.setField("mapsUrl", e.target.value)}
+              />
             </Field>
             <Field label="Delivery radius (km)">
               <Input
+                aria-label="Delivery radius (km)"
                 type="number"
                 value={b.deliveryRadiusKm}
-                onChange={(e) => b.setField("deliveryRadiusKm", Number(e.target.value))}
+                onChange={(e) =>
+                  b.setField("deliveryRadiusKm", Number(e.target.value))
+                }
               />
             </Field>
             <Field label="Instagram handle">
               <Input
+                aria-label="Instagram handle"
                 value={b.social.instagram}
-                onChange={(e) => b.setField("social", { ...b.social, instagram: e.target.value })}
+                onChange={(e) =>
+                  b.setField("social", {
+                    ...b.social,
+                    instagram: e.target.value,
+                  })
+                }
               />
             </Field>
             <Field label="Facebook handle">
               <Input
+                aria-label="Facebook handle"
                 value={b.social.facebook}
-                onChange={(e) => b.setField("social", { ...b.social, facebook: e.target.value })}
+                onChange={(e) =>
+                  b.setField("social", {
+                    ...b.social,
+                    facebook: e.target.value,
+                  })
+                }
               />
             </Field>
             <Field label="Footer text">
-              <Textarea rows={2} value={b.footerText} onChange={(e) => b.setField("footerText", e.target.value)} />
+              <Textarea
+                aria-label="Footer text"
+                rows={2}
+                value={b.footerText}
+                onChange={(e) => b.setField("footerText", e.target.value)}
+              />
             </Field>
             <Field label="Copyright">
-              <Input value={b.copyright} onChange={(e) => b.setField("copyright", e.target.value)} />
+              <Input
+                aria-label="Copyright"
+                value={b.copyright}
+                onChange={(e) => b.setField("copyright", e.target.value)}
+              />
             </Field>
           </Panel>
         </TabsContent>
 
         <TabsContent value="seo" className="mt-5 space-y-4">
-          <Panel title="Search appearance" icon={<Search className="size-4.5" />}>
-            <Field label="SEO title" hint={`${b.seoTitle.length}/60 characters`}>
-              <Input value={b.seoTitle} onChange={(e) => b.setField("seoTitle", e.target.value)} />
+          <Panel
+            title="Search appearance"
+            icon={<Search className="size-4.5" />}
+          >
+            <Field
+              label="SEO title"
+              hint={`${b.seoTitle.length}/60 characters`}
+            >
+              <Input
+                aria-label="SEO title"
+                value={b.seoTitle}
+                onChange={(e) => b.setField("seoTitle", e.target.value)}
+              />
             </Field>
-            <Field label="Meta description" hint={`${b.seoDescription.length}/160 characters`}>
-              <Textarea rows={3} value={b.seoDescription} onChange={(e) => b.setField("seoDescription", e.target.value)} />
+            <Field
+              label="Meta description"
+              hint={`${b.seoDescription.length}/160 characters`}
+            >
+              <Textarea
+                aria-label="Meta description"
+                rows={3}
+                value={b.seoDescription}
+                onChange={(e) => b.setField("seoDescription", e.target.value)}
+              />
             </Field>
           </Panel>
           <div className="rounded-2xl border border-border bg-card p-5 shadow-soft">
-            <p className="text-xs font-bold tracking-wide uppercase text-muted-foreground">Google preview</p>
+            <p className="text-xs font-bold tracking-wide uppercase text-muted-foreground">
+              Google preview
+            </p>
             <div className="mt-3 rounded-xl border border-border bg-surface p-4">
               <p className="text-xs text-muted-foreground">pindicrust.pk</p>
-              <p className="mt-0.5 text-lg font-medium text-primary">{b.seoTitle}</p>
-              <p className="mt-1 text-sm text-muted-foreground text-pretty">{b.seoDescription}</p>
+              <p className="mt-0.5 text-lg font-medium text-primary">
+                {b.seoTitle}
+              </p>
+              <p className="mt-1 text-sm text-muted-foreground text-pretty">
+                {b.seoDescription}
+              </p>
             </div>
           </div>
         </TabsContent>

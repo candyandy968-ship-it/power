@@ -38,7 +38,11 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   createProduct,
@@ -58,16 +62,30 @@ export const Route = createFileRoute("/admin/menu")({
   head: () => ({
     meta: [
       { title: "Menu Management — PINDI CRUST Admin" },
-      { name: "description", content: "Manage the PINDI CRUST menu: items, prices, badges and availability." },
+      {
+        name: "description",
+        content:
+          "Manage the PINDI CRUST menu: items, prices, badges and availability.",
+      },
       { name: "robots", content: "noindex" },
       { property: "og:title", content: "Menu Management — PINDI CRUST Admin" },
-      { property: "og:description", content: "Manage the PINDI CRUST menu: items, prices, badges and availability." },
+      {
+        property: "og:description",
+        content:
+          "Manage the PINDI CRUST menu: items, prices, badges and availability.",
+      },
     ],
   }),
   component: MenuPage,
 });
 
-const ALL_BADGES: ProductBadge[] = ["bestseller", "new", "spicy", "vegetarian", "premium"];
+const ALL_BADGES: ProductBadge[] = [
+  "bestseller",
+  "new",
+  "spicy",
+  "vegetarian",
+  "premium",
+];
 
 type Draft = {
   id: string | null;
@@ -81,6 +99,7 @@ type Draft = {
   ingredients: string;
   badges: ProductBadge[];
   available: boolean;
+  galleryEditUnavailable: boolean;
 };
 
 const emptyDraft: Draft = {
@@ -95,6 +114,7 @@ const emptyDraft: Draft = {
   ingredients: "",
   badges: [],
   available: true,
+  galleryEditUnavailable: false,
 };
 
 function toDraft(p: Product): Draft {
@@ -110,6 +130,8 @@ function toDraft(p: Product): Draft {
     ingredients: p.ingredients.join(", "),
     badges: p.badges,
     available: p.available,
+    galleryEditUnavailable:
+      p.gallery.length > 1 || p.gallery.some((image) => image !== p.image),
   };
 }
 
@@ -118,12 +140,23 @@ function MenuPage() {
   const isManager = role === "manager";
   const queryClient = useQueryClient();
 
-  const { data: items = [], isLoading, isError, refetch } = useQuery({
+  const {
+    data: items = [],
+    isLoading,
+    isError,
+    refetch,
+  } = useQuery({
     queryKey: ["admin-products"],
     queryFn: fetchAllProducts,
   });
-  const { data: categories = [] } = useQuery({ queryKey: ["admin-categories"], queryFn: fetchAllCategories });
-  const categoryName = useMemo(() => new Map(categories.map((c) => [c.id, c.name])), [categories]);
+  const { data: categories = [] } = useQuery({
+    queryKey: ["admin-categories"],
+    queryFn: fetchAllCategories,
+  });
+  const categoryName = useMemo(
+    () => new Map(categories.map((c) => [c.id, c.name])),
+    [categories],
+  );
 
   const [query, setQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
@@ -137,7 +170,8 @@ function MenuPage() {
     queryClient.invalidateQueries({ queryKey: ["categories"] });
     queryClient.invalidateQueries({ queryKey: ["admin-categories"] });
   };
-  const onError = (err: unknown) => toast.error(errorMessage(err, "That didn't work. Please try again."));
+  const onError = (err: unknown) =>
+    toast.error(errorMessage(err, "That didn't work. Please try again."));
 
   const saveMutation = useMutation({
     mutationFn: (d: Draft) => {
@@ -167,9 +201,16 @@ function MenuPage() {
   });
 
   const availabilityMutation = useMutation({
-    mutationFn: ({ ids, available }: { ids: string[]; available: boolean }) => setProductsAvailable(ids, available),
+    mutationFn: ({ ids, available }: { ids: string[]; available: boolean }) =>
+      setProductsAvailable(ids, available),
     onSuccess: (_, { ids, available }) => {
-      toast.success(ids.length > 1 ? `${ids.length} item(s) updated` : available ? "Item marked available" : "Item marked unavailable");
+      toast.success(
+        ids.length > 1
+          ? `${ids.length} item(s) updated`
+          : available
+            ? "Item marked available"
+            : "Item marked unavailable",
+      );
       setSelected([]);
       refresh();
     },
@@ -179,7 +220,9 @@ function MenuPage() {
   const deleteMutation = useMutation({
     mutationFn: (ids: string[]) => deleteProducts(ids),
     onSuccess: (_, ids) => {
-      toast.success(ids.length > 1 ? `${ids.length} item(s) deleted` : "Item deleted");
+      toast.success(
+        ids.length > 1 ? `${ids.length} item(s) deleted` : "Item deleted",
+      );
       setSelected((prev) => prev.filter((x) => !ids.includes(x)));
       refresh();
     },
@@ -189,8 +232,11 @@ function MenuPage() {
   const filtered = useMemo(
     () =>
       items.filter((item) => {
-        const matchesQuery = item.name.toLowerCase().includes(query.toLowerCase());
-        const matchesCategory = categoryFilter === "all" || item.category === categoryFilter;
+        const matchesQuery = item.name
+          .toLowerCase()
+          .includes(query.toLowerCase());
+        const matchesCategory =
+          categoryFilter === "all" || item.category === categoryFilter;
         return matchesQuery && matchesCategory;
       }),
     [items, query, categoryFilter],
@@ -207,23 +253,27 @@ function MenuPage() {
   }
 
   function saveItem() {
-    if (!editing) return;
+    if (!editing || editing.galleryEditUnavailable) return;
     const price = Number(editing.price);
     const oldPrice = editing.oldPrice ? Number(editing.oldPrice) : 0;
     if (!editing.name.trim()) return void toast.error("Item name is required");
     if (!editing.categoryId) return void toast.error("Choose a category");
-    if (!Number.isFinite(price) || price <= 0) return void toast.error("Enter a price greater than zero");
-    if (!Number.isFinite(oldPrice) || oldPrice < 0) return void toast.error("Old price must be a valid number");
+    if (!Number.isFinite(price) || price <= 0)
+      return void toast.error("Enter a price greater than zero");
+    if (!Number.isFinite(oldPrice) || oldPrice < 0)
+      return void toast.error("Old price must be a valid number");
     if (editing.image.trim() && !/^https?:\/\//i.test(editing.image.trim())) {
       return void toast.error("Image URL must start with https://");
     }
     saveMutation.mutate(editing);
   }
 
-  const toggleAvailable = (id: string, val: boolean) => availabilityMutation.mutate({ ids: [id], available: val });
+  const toggleAvailable = (id: string, val: boolean) =>
+    availabilityMutation.mutate({ ids: [id], available: val });
   const deleteItem = (id: string) => deleteMutation.mutate([id]);
   const bulkDelete = () => deleteMutation.mutate(selected);
-  const bulkToggle = (val: boolean) => availabilityMutation.mutate({ ids: selected, available: val });
+  const bulkToggle = (val: boolean) =>
+    availabilityMutation.mutate({ ids: selected, available: val });
 
   return (
     <AdminPage
@@ -247,7 +297,10 @@ function MenuPage() {
           />
         </div>
         <Select value={categoryFilter} onValueChange={setCategoryFilter}>
-          <SelectTrigger className="w-full sm:w-56" aria-label="Filter by category">
+          <SelectTrigger
+            className="w-full sm:w-56"
+            aria-label="Filter by category"
+          >
             <SelectValue placeholder="All categories" />
           </SelectTrigger>
           <SelectContent>
@@ -263,23 +316,41 @@ function MenuPage() {
 
       {selected.length > 0 && (
         <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-primary/30 bg-primary-soft px-4 py-3">
-          <p className="text-sm font-semibold text-primary">{selected.length} selected</p>
+          <p className="text-sm font-semibold text-primary">
+            {selected.length} selected
+          </p>
           <div className="ml-auto flex flex-wrap gap-2">
-            <Button size="sm" variant="outline" onClick={() => bulkToggle(true)}>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => bulkToggle(true)}
+            >
               Mark available
             </Button>
-            <Button size="sm" variant="outline" onClick={() => bulkToggle(false)}>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => bulkToggle(false)}
+            >
               Mark unavailable
             </Button>
             <Tooltip>
               <TooltipTrigger asChild>
                 <span>
-                  <Button size="sm" variant="destructive" disabled={isManager} onClick={bulkDelete} className="gap-1.5">
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    disabled={isManager}
+                    onClick={bulkDelete}
+                    className="gap-1.5"
+                  >
                     <Trash2 className="size-4" /> Delete
                   </Button>
                 </span>
               </TooltipTrigger>
-              {isManager && <TooltipContent>Managers cannot delete items</TooltipContent>}
+              {isManager && (
+                <TooltipContent>Managers cannot delete items</TooltipContent>
+              )}
             </Tooltip>
           </div>
         </div>
@@ -296,7 +367,9 @@ function MenuPage() {
       )}
       {!isLoading && !isError && filtered.length === 0 && (
         <p className="mt-4 rounded-2xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">
-          {items.length === 0 ? "No menu items yet. Add your first item." : "No items match your search."}
+          {items.length === 0
+            ? "No menu items yet. Add your first item."
+            : "No items match your search."}
         </p>
       )}
 
@@ -308,8 +381,12 @@ function MenuPage() {
               <th className="w-10 px-4 py-3">
                 <Checkbox
                   aria-label="Select all"
-                  checked={selected.length === filtered.length && filtered.length > 0}
-                  onCheckedChange={(v) => setSelected(v ? filtered.map((f) => f.id) : [])}
+                  checked={
+                    selected.length === filtered.length && filtered.length > 0
+                  }
+                  onCheckedChange={(v) =>
+                    setSelected(v ? filtered.map((f) => f.id) : [])
+                  }
                 />
               </th>
               <th className="px-4 py-3">Item</th>
@@ -322,20 +399,31 @@ function MenuPage() {
           </thead>
           <tbody>
             {filtered.map((item) => (
-              <tr key={item.id} className="border-b border-border/60 last:border-0">
+              <tr
+                key={item.id}
+                className="border-b border-border/60 last:border-0"
+              >
                 <td className="px-4 py-3 align-top">
                   <Checkbox
                     aria-label={`Select ${item.name}`}
                     checked={selected.includes(item.id)}
                     onCheckedChange={(v) =>
-                      setSelected((prev) => (v ? [...prev, item.id] : prev.filter((x) => x !== item.id)))
+                      setSelected((prev) =>
+                        v
+                          ? [...prev, item.id]
+                          : prev.filter((x) => x !== item.id),
+                      )
                     }
                   />
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex min-w-0 items-center gap-3">
                     {item.image ? (
-                      <img src={item.image} alt={item.name} className="size-11 shrink-0 rounded-lg object-cover" />
+                      <img
+                        src={item.image}
+                        alt={item.name}
+                        className="size-11 shrink-0 rounded-lg object-cover"
+                      />
                     ) : (
                       <span className="grid size-11 shrink-0 place-items-center rounded-lg bg-muted text-muted-foreground">
                         <ImageOff className="size-4" />
@@ -343,16 +431,26 @@ function MenuPage() {
                     )}
                     <div className="min-w-0">
                       <p className="truncate font-semibold">{item.name}</p>
-                      <p className="truncate text-xs text-muted-foreground">{item.short}</p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {item.short}
+                      </p>
                     </div>
                   </div>
                 </td>
-                <td className="px-4 py-3">{categoryName.get(item.categoryId) ?? "—"}</td>
-                <td className="px-4 py-3 font-semibold">{formatPKR(item.price)}</td>
+                <td className="px-4 py-3">
+                  {categoryName.get(item.categoryId) ?? "—"}
+                </td>
+                <td className="px-4 py-3 font-semibold">
+                  {formatPKR(item.price)}
+                </td>
                 <td className="px-4 py-3">
                   <div className="flex flex-wrap gap-1">
                     {item.badges.map((b) => (
-                      <Badge key={b} variant="secondary" className="text-[10px] capitalize">
+                      <Badge
+                        key={b}
+                        variant="secondary"
+                        className="text-[10px] capitalize"
+                      >
                         {b}
                       </Badge>
                     ))}
@@ -367,10 +465,19 @@ function MenuPage() {
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex justify-end gap-1.5">
-                    <Button size="icon" variant="ghost" aria-label={`Edit ${item.name}`} onClick={() => openEdit(item)}>
+                    <Button
+                      size="icon"
+                      variant="ghost"
+                      aria-label={`Edit ${item.name}`}
+                      onClick={() => openEdit(item)}
+                    >
                       <Edit className="size-4" />
                     </Button>
-                    <DeleteButton isManager={isManager} onConfirm={() => deleteItem(item.id)} name={item.name} />
+                    <DeleteButton
+                      isManager={isManager}
+                      onConfirm={() => deleteItem(item.id)}
+                      name={item.name}
+                    />
                   </div>
                 </td>
               </tr>
@@ -382,10 +489,17 @@ function MenuPage() {
       {/* Mobile cards */}
       <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:hidden">
         {filtered.map((item) => (
-          <div key={item.id} className="rounded-2xl border border-border bg-card p-3 shadow-soft">
+          <div
+            key={item.id}
+            className="rounded-2xl border border-border bg-card p-3 shadow-soft"
+          >
             <div className="grid grid-cols-[auto_minmax(0,1fr)] gap-3">
               {item.image ? (
-                <img src={item.image} alt={item.name} className="size-16 shrink-0 rounded-xl object-cover" />
+                <img
+                  src={item.image}
+                  alt={item.name}
+                  className="size-16 shrink-0 rounded-xl object-cover"
+                />
               ) : (
                 <span className="grid size-16 shrink-0 place-items-center rounded-xl bg-muted text-muted-foreground">
                   <ImageOff className="size-5" />
@@ -398,15 +512,27 @@ function MenuPage() {
                     aria-label={`Select ${item.name}`}
                     checked={selected.includes(item.id)}
                     onCheckedChange={(v) =>
-                      setSelected((prev) => (v ? [...prev, item.id] : prev.filter((x) => x !== item.id)))
+                      setSelected((prev) =>
+                        v
+                          ? [...prev, item.id]
+                          : prev.filter((x) => x !== item.id),
+                      )
                     }
                   />
                 </div>
-                <p className="truncate text-xs text-muted-foreground">{categoryName.get(item.categoryId) ?? "—"}</p>
-                <p className="mt-1 font-semibold text-primary">{formatPKR(item.price)}</p>
+                <p className="truncate text-xs text-muted-foreground">
+                  {categoryName.get(item.categoryId) ?? "—"}
+                </p>
+                <p className="mt-1 font-semibold text-primary">
+                  {formatPKR(item.price)}
+                </p>
                 <div className="mt-1.5 flex flex-wrap gap-1">
                   {item.badges.map((b) => (
-                    <Badge key={b} variant="secondary" className="text-[10px] capitalize">
+                    <Badge
+                      key={b}
+                      variant="secondary"
+                      className="text-[10px] capitalize"
+                    >
                       {b}
                     </Badge>
                   ))}
@@ -425,10 +551,19 @@ function MenuPage() {
                 </span>
               </div>
               <div className="flex gap-1.5">
-                <Button size="icon" variant="ghost" aria-label={`Edit ${item.name}`} onClick={() => openEdit(item)}>
+                <Button
+                  size="icon"
+                  variant="ghost"
+                  aria-label={`Edit ${item.name}`}
+                  onClick={() => openEdit(item)}
+                >
                   <Edit className="size-4" />
                 </Button>
-                <DeleteButton isManager={isManager} onConfirm={() => deleteItem(item.id)} name={item.name} />
+                <DeleteButton
+                  isManager={isManager}
+                  onConfirm={() => deleteItem(item.id)}
+                  name={item.name}
+                />
               </div>
             </div>
           </div>
@@ -438,8 +573,12 @@ function MenuPage() {
       <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
         <DialogContent className="max-h-[85vh] max-w-lg overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>{editing?.id ? "Edit menu item" : "Add menu item"}</DialogTitle>
-            <DialogDescription>Changes go live on the storefront as soon as you save.</DialogDescription>
+            <DialogTitle>
+              {editing?.id ? "Edit menu item" : "Add menu item"}
+            </DialogTitle>
+            <DialogDescription>
+              Changes go live on the storefront as soon as you save.
+            </DialogDescription>
           </DialogHeader>
           {editing && (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -448,13 +587,20 @@ function MenuPage() {
                 <Input
                   id="item-name"
                   value={editing.name}
-                  onChange={(e) => setEditing({ ...editing, name: e.target.value })}
+                  onChange={(e) =>
+                    setEditing({ ...editing, name: e.target.value })
+                  }
                   className="mt-1.5"
                 />
               </div>
               <div>
                 <Label htmlFor="item-category">Category</Label>
-                <Select value={editing.categoryId} onValueChange={(v) => setEditing({ ...editing, categoryId: v })}>
+                <Select
+                  value={editing.categoryId}
+                  onValueChange={(v) =>
+                    setEditing({ ...editing, categoryId: v })
+                  }
+                >
                   <SelectTrigger id="item-category" className="mt-1.5">
                     <SelectValue />
                   </SelectTrigger>
@@ -474,18 +620,24 @@ function MenuPage() {
                   type="number"
                   min={0}
                   value={editing.price}
-                  onChange={(e) => setEditing({ ...editing, price: e.target.value })}
+                  onChange={(e) =>
+                    setEditing({ ...editing, price: e.target.value })
+                  }
                   className="mt-1.5"
                 />
               </div>
               <div className="sm:col-span-2">
-                <Label htmlFor="item-old-price">Old price (optional, for discounts)</Label>
+                <Label htmlFor="item-old-price">
+                  Old price (optional, for discounts)
+                </Label>
                 <Input
                   id="item-old-price"
                   type="number"
                   min={0}
                   value={editing.oldPrice}
-                  onChange={(e) => setEditing({ ...editing, oldPrice: e.target.value })}
+                  onChange={(e) =>
+                    setEditing({ ...editing, oldPrice: e.target.value })
+                  }
                   className="mt-1.5"
                 />
               </div>
@@ -494,7 +646,9 @@ function MenuPage() {
                 <Input
                   id="item-image"
                   value={editing.image}
-                  onChange={(e) => setEditing({ ...editing, image: e.target.value })}
+                  onChange={(e) =>
+                    setEditing({ ...editing, image: e.target.value })
+                  }
                   placeholder="https://…"
                   className="mt-1.5"
                 />
@@ -505,7 +659,9 @@ function MenuPage() {
                   id="item-short"
                   maxLength={120}
                   value={editing.short}
-                  onChange={(e) => setEditing({ ...editing, short: e.target.value })}
+                  onChange={(e) =>
+                    setEditing({ ...editing, short: e.target.value })
+                  }
                   placeholder="One line shown on the menu card"
                   className="mt-1.5"
                 />
@@ -515,17 +671,23 @@ function MenuPage() {
                 <Textarea
                   id="item-desc"
                   value={editing.description}
-                  onChange={(e) => setEditing({ ...editing, description: e.target.value })}
+                  onChange={(e) =>
+                    setEditing({ ...editing, description: e.target.value })
+                  }
                   className="mt-1.5"
                   rows={3}
                 />
               </div>
               <div className="sm:col-span-2">
-                <Label htmlFor="item-ingredients">Ingredients (comma separated)</Label>
+                <Label htmlFor="item-ingredients">
+                  Ingredients (comma separated)
+                </Label>
                 <Input
                   id="item-ingredients"
                   value={editing.ingredients}
-                  onChange={(e) => setEditing({ ...editing, ingredients: e.target.value })}
+                  onChange={(e) =>
+                    setEditing({ ...editing, ingredients: e.target.value })
+                  }
                   placeholder="00 Flour, Fior di Latte, Basil"
                   className="mt-1.5"
                 />
@@ -534,13 +696,18 @@ function MenuPage() {
                 <Label>Badges</Label>
                 <div className="mt-2 flex flex-wrap gap-3">
                   {ALL_BADGES.map((b) => (
-                    <label key={b} className="flex items-center gap-1.5 text-sm capitalize">
+                    <label
+                      key={b}
+                      className="flex items-center gap-1.5 text-sm capitalize"
+                    >
                       <Checkbox
                         checked={editing.badges.includes(b)}
                         onCheckedChange={(v) =>
                           setEditing({
                             ...editing,
-                            badges: v ? [...editing.badges, b] : editing.badges.filter((x) => x !== b),
+                            badges: v
+                              ? [...editing.badges, b]
+                              : editing.badges.filter((x) => x !== b),
                           })
                         }
                       />
@@ -551,12 +718,28 @@ function MenuPage() {
               </div>
             </div>
           )}
+          {editing?.galleryEditUnavailable && (
+            <p className="text-sm text-muted-foreground" role="status">
+              Saving is unavailable for this item until the editor can preserve
+              its current gallery.
+            </p>
+          )}
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialogOpen(false)}>
               Cancel
             </Button>
-            <Button variant="hero" onClick={saveItem} disabled={saveMutation.isPending}>
-              {saveMutation.isPending ? "Saving…" : editing?.id ? "Save changes" : "Add item"}
+            <Button
+              variant="hero"
+              onClick={saveItem}
+              disabled={
+                saveMutation.isPending || editing?.galleryEditUnavailable
+              }
+            >
+              {saveMutation.isPending
+                ? "Saving…"
+                : editing?.id
+                  ? "Save changes"
+                  : "Add item"}
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -565,13 +748,26 @@ function MenuPage() {
   );
 }
 
-function DeleteButton({ isManager, onConfirm, name }: { isManager: boolean; onConfirm: () => void; name: string }) {
+function DeleteButton({
+  isManager,
+  onConfirm,
+  name,
+}: {
+  isManager: boolean;
+  onConfirm: () => void;
+  name: string;
+}) {
   if (isManager) {
     return (
       <Tooltip>
         <TooltipTrigger asChild>
           <span>
-            <Button size="icon" variant="ghost" disabled aria-label={`Delete ${name} (locked)`}>
+            <Button
+              size="icon"
+              variant="ghost"
+              disabled
+              aria-label={`Delete ${name} (locked)`}
+            >
               <Lock className="size-4" />
             </Button>
           </span>
@@ -583,7 +779,12 @@ function DeleteButton({ isManager, onConfirm, name }: { isManager: boolean; onCo
   return (
     <AlertDialog>
       <AlertDialogTrigger asChild>
-        <Button size="icon" variant="ghost" aria-label={`Delete ${name}`} className="text-destructive hover:text-destructive">
+        <Button
+          size="icon"
+          variant="ghost"
+          aria-label={`Delete ${name}`}
+          className="text-destructive hover:text-destructive"
+        >
           <Trash2 className="size-4" />
         </Button>
       </AlertDialogTrigger>
@@ -591,12 +792,16 @@ function DeleteButton({ isManager, onConfirm, name }: { isManager: boolean; onCo
         <AlertDialogHeader>
           <AlertDialogTitle>Delete "{name}"?</AlertDialogTitle>
           <AlertDialogDescription>
-            This removes the item from the live menu immediately. This action cannot be undone.
+            This removes the item from the live menu immediately. This action
+            cannot be undone.
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Cancel</AlertDialogCancel>
-          <AlertDialogAction onClick={onConfirm} className={cn("bg-destructive text-destructive-foreground")}>
+          <AlertDialogAction
+            onClick={onConfirm}
+            className={cn("bg-destructive text-destructive-foreground")}
+          >
             Delete
           </AlertDialogAction>
         </AlertDialogFooter>

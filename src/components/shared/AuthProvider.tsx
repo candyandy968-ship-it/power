@@ -1,19 +1,45 @@
 import { useEffect } from "react";
+import { useQueryClient, type QueryKey } from "@tanstack/react-query";
 import { useAuth } from "@/store/auth";
 
-/**
- * Mounted once in __root.tsx. Restores the Supabase session on app
- * boot and keeps `useAuth()` in sync with sign-in/out events.
- * Renders nothing — it's purely a side-effect component.
- */
+const publicQueryKeys = new Set([
+  "products",
+  "categories",
+  "add_ons",
+  "offers",
+]);
+
+function isPublicQuery([scope, projection]: QueryKey) {
+  if (typeof scope === "string" && publicQueryKeys.has(scope)) return true;
+  return (
+    scope === "reviews" &&
+    (projection === "approved" || projection === "product")
+  );
+}
+
 export function AuthProvider() {
-  const init = useAuth((s) => s.init);
+  const queryClient = useQueryClient();
 
   useEffect(() => {
-    const unsubscribe = init();
-    return unsubscribe;
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    const unsubscribe = useAuth.subscribe((current, previous) => {
+      if (current.userId === previous.userId && current.role === previous.role)
+        return;
+
+      const privateQueries = {
+        predicate: (query: { queryKey: QueryKey }) =>
+          !isPublicQuery(query.queryKey),
+      };
+      void queryClient.cancelQueries(privateQueries);
+      queryClient.removeQueries(privateQueries);
+      queryClient.getMutationCache().clear();
+    });
+    const disposeAuth = useAuth.getState().init();
+
+    return () => {
+      disposeAuth();
+      unsubscribe();
+    };
+  }, [queryClient]);
 
   return null;
 }
