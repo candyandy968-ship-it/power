@@ -76,7 +76,12 @@ The root app on `overnight/frontend` started from `e9faf0c`. The nested `theapp/
 
 - Contact uses the store's existing phone, WhatsApp and email directions. Removed the simulated contact submission, unwired newsletter and placeholder social and Settings links. Removed the hardcoded notification count and misleading live branch-hours labels.
 - The storefront drawer uses the shared Sheet with keyboard dismissal and focus return. Sign-out feedback distinguishes local session removal from a failure to end other sessions.
-- Files changed in `Replace unwired contact actions and repair storefront navigation`: `src/routes/_shop.contact.tsx`, `src/components/customer/{SiteFooter,SiteHeader}.tsx`, `src/components/brand/Logo.tsx`, and `src/components/admin/AdminShell.tsx`. Changed-file ESLint and `git diff --check` passed. Mobile Chromium verified contact link destinations, the absence of unwired actions, keyboard dismissal and navigation. Contact addresses and business details still need owner verification.
+- Files changed in `06eb870` (`Replace unwired contact actions and repair storefront navigation`): `src/routes/_shop.contact.tsx`, `src/components/customer/{SiteFooter,SiteHeader}.tsx`, `src/components/brand/Logo.tsx`, and `src/components/admin/AdminShell.tsx`. Changed-file ESLint and `git diff --check` passed. Mobile Chromium verified contact link destinations, the absence of unwired actions, keyboard dismissal and navigation. Contact addresses and business details still need owner verification.
+
+## FE-09 — Install prompt eligibility
+
+- The prompt in `src/components/customer/InstallPrompt.tsx` appears only after a native install event, respects dismissal and disappears after app installation. It presents itself as a dismissible section and stops promising unsupported app behavior.
+- Changed-file ESLint and `git diff --check` passed. Mobile Chromium verified no timer prompt, a synthetic native event, dismissal suppression and invoking the browser prompt. Manifest, service worker, split-origin and offline policy are deferred.
 
 ## Remaining dependencies
 
