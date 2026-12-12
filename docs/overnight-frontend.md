@@ -1,0 +1,17 @@
+# Overnight frontend work
+
+The root app on `overnight/frontend` started from `e9faf0c`. The nested `theapp/` copy stays under QA-01 ownership.
+
+## FE-01 — Staff route and navigation safeguards
+
+- Staff routes and navigation use the module registry. Device-local visibility settings can narrow the existing role defaults. Dashboard is always available to staff and Developer Tools is reserved for developers. Logs and Maintenance deny entry pending a reviewed access decision.
+- Removed dead Kitchen, Inventory, and general Settings links, the unwired staff search and notification controls, and simulated passkey reset. Staff role changes require developer UI access and a read-back before the UI reports success. Database authorization and audit behavior still require BE-02 verification.
+- Mobile navigation uses the shared Sheet, with keyboard dismissal and focus return. Profile restore rejects stale responses, the console distinguishes an unavailable profile from a signed-out session, and account or role changes cancel and clear private React Query data.
+- Files changed in the commit named `Guard staff routes and remove unwired navigation`: `src/components/admin/AdminShell.tsx`, `src/components/shared/AuthProvider.tsx`, `src/lib/{authorization,modules}.ts`, `src/routes/admin{,.developer,.users}.tsx`, and `src/store/auth.ts`.
+- Chromium at 390×844 passed synthetic guest, customer, manager, admin and developer route tests, including direct URLs, developer refresh, unavailable profile, missing links, navigation, Escape, focus return, and staff sign-out. Browser requests were isolated from the configured backend.
+- `git diff --check` and ESLint for changed files passed. TypeScript reported the same nine pre-existing diagnostics as the starting branch.
+
+## Remaining dependencies
+
+- FE-01 sign-off needs an approved BE-02 role matrix, backend access and audit verification, and QA-02 actor/cache coverage.
+- FE-08 needs approved operations requirements and BE-09 contracts for Kitchen and Inventory, plus agreed scope and shared settings for general Settings. The repository has no approved stock model or kitchen queue/transition contract. Store Settings is a separate existing route.
