@@ -101,42 +101,49 @@ The root app on `overnight/frontend` started from `e9faf0c`. The nested `theapp/
 
 - Public read-only catalog requests to the configured Supabase host both stopped at proxy CONNECT 403. Database behavior is still unverified.
 
-## Stacked frontend integration against `172930b`
+## Stacked frontend integration
 
-These consumers run on `overnight/frontend-integration`, stacked over `overnight/backend-database`. The backend migrations and adapters are unchanged by the frontend work.
+These consumers run on `overnight/frontend-integration`, stacked over `overnight/backend-database`. The integration starts from the verified backend contracts at `172930b` and incorporates `836f3ee`. Backend migrations and adapters are owned by the backend branch.
 
 ### FE-02 — Retryable placement
 
 - Checkout and POS send a fresh retry key for a changed order and reuse the key for an equivalent retry while the form remains mounted. Order details and keys remain in memory. Reloading loses the attempt, so the UI still directs staff or customers to check the original order before starting another.
-- Files changed in `Reuse placement attempt keys for equivalent retries`: `src/hooks/use-order-attempt.ts` and `src/routes/{_shop.checkout,admin.pos}.tsx`.
+- Files changed in `10e6faa` (`Reuse placement attempt keys for equivalent retries`): `src/hooks/use-order-attempt.ts` and `src/routes/{_shop.checkout,admin.pos}.tsx`.
 - Browser interception discarded the first checkout response. The retry used the same key, returned one confirmed order, cleared the cart and kept the key out of the URL. Changed-file ESLint and `git diff --check` passed. Integrated TypeScript had one pre-existing root error-boundary diagnostic.
 
 ### FE-02/03 — Effective charges and shared settings
 
 - The admin editor publishes the backend versioned settings and preserves the draft on rejection. Cart and checkout read the public projection for price previews, available methods and ordering pauses. The existing backend still decides whether to accept placement and determines actual totals.
-- Files changed in `Publish and consume effective store settings`: `src/components/shared/AuthProvider.tsx`, `src/hooks/use-storefront-settings.ts`, `src/lib/pricing.ts`, and `src/routes/{_shop.cart,_shop.checkout,admin.store,admin.payments}.tsx`.
+- Files changed in `0dfd102` (`Publish and consume effective store settings`): `src/components/shared/AuthProvider.tsx`, `src/hooks/use-storefront-settings.ts`, `src/lib/pricing.ts`, and `src/routes/{_shop.cart,_shop.checkout,admin.store,admin.payments}.tsx`.
 - Isolated Chromium verified rejected publish, revision payloads, successful publish, effective charges after refresh in a separate browser session, method availability, and checkout blocking when online ordering is paused. Merchant details, live hours enforcement, shared branding and hosted settings remain outside the verified contract.
 
 ### FE-08 — Kitchen
 
 - Added `/admin/kitchen` using the verified clean-project queue projection and guarded transition RPC. Managers, admins and developers can see current tickets, quantities and add-ons. The queue refreshes on order events and polls as a fallback. The UI guards against stale reads and updates from another identity.
-- Files changed in `Add the staff kitchen queue`: `src/routes/admin.kitchen.tsx`, `src/lib/modules.ts`, and the generated `src/routeTree.gen.ts`.
+- Files changed in `28eab27` (`Add the staff kitchen queue`): `src/routes/admin.kitchen.tsx`, `src/lib/modules.ts`, and the generated `src/routeTree.gen.ts`.
 - Isolated mobile Chromium passed guest and customer denial, staff navigation, API error/retry, add-on display, stale transition rejection, successful progression and the empty queue. Actual hosted Kitchen availability remains unverified. Inventory and general Settings stay out of navigation pending approved scope and contracts.
 
 ### FE-04 — Password recovery consumer
 
-- `src/routes/forgot-password.tsx` uses the backend Auth adapter for account-neutral reset requests and password updates. It consumes the one-time proof from the fragment, removes it from the browser address, and keeps it only in component memory.
+- In `93e074c`, `src/routes/forgot-password.tsx` uses the backend Auth adapter for account-neutral reset requests and password updates. It consumes the one-time proof from the fragment, removes it from the browser address, and keeps it only in component memory.
 - Isolated mobile Chromium verified request failure with retained email, neutral acknowledgement, proof removal, rejected proof, password update acknowledgement and a rejected replay. These checks used intercepted responses. Hosted callback origin, recovery template and SMTP require separate verification.
 
 ### FE-01/02 — Staff capability and status alignment
 
 - The integrated worktree includes backend revision `836f3ee`. Activity Logs and staff management permissions follow its actor matrix. Existing browser permissions migrate to include the newly approved sections without granting them to managers. Admins can assign/remove manager access and developers control privileged roles.
 - Orders offer the permitted next stage and use the typed status mutation and persisted read-back. Admin/developer POS reads restricted settings and respects configured pauses and available payment methods. Manager POS relies on backend enforcement because the settings read is admin/developer-only.
-- Files changed in `Align staff actions with verified backend permissions`: `src/lib/modules.ts`, `src/store/permissions.ts`, and `src/routes/admin.{orders,pos,users}.tsx`.
+- Files changed in `9a99709` (`Align staff actions with verified backend permissions`): `src/lib/modules.ts`, `src/store/permissions.ts`, and `src/routes/admin.{orders,pos,users}.tsx`.
 - Isolated Chromium passed migration from old visibility preferences, direct-route actor checks, restricted promotion controls, restricted status choices, status/read-back behavior, receipt printing and paused POS. Changed-file ESLint and `git diff --check` passed.
 
 ### FE-02 — Guest printable receipts
 
 - Guest receipt lookup uses the backend's limited order projection and requires the original phone proof. Proof is sent in the request body, kept in component memory, and excluded from query keys and URLs. The guest print view uses only item, payment-method and persisted total fields. The signed-in receipt still uses the authorized owner/staff projection.
-- Files changed in `Allow guest receipts with order proof`: `src/routes/_shop.{track,receipt}.tsx` and `src/components/shared/Receipt.tsx`.
+- Files changed in `efd5839` (`Allow guest receipts with order proof`): `src/routes/_shop.{track,receipt}.tsx` and `src/components/shared/Receipt.tsx`.
 - Isolated mobile Chromium passed no lookup without proof, rejection of wrong proof, verified guest and owner receipts, receipt outage handling, omission of private contact details, and re-entry after reload.
+
+
+### Integrated verification and release dependencies
+
+- The integrated Vercel build and the architecture output checker passed with synthetic public variables. The output contained client assets and a routed Node 24 SSR function. The standalone Cloudflare build and changed-file ESLint checks passed on both branches.
+- Integrated strict TypeScript has one pre-existing root-route error-boundary diagnostic in `src/routes/__root.tsx`. Release-level QA, hosted Supabase, processor or email delivery, and the production settings remain unverified.
+- The verified clean-project backend supports Kitchen and store configuration. Inventory and general Settings still lack approved operational scope. The contact inbox requires an assigned operator. The hosted recovery origin, template and SMTP require setup and smoke verification. Historical export persistence, calendar-quarter/custom boundaries, shared brand settings and offline behavior are separate follow-ups.
