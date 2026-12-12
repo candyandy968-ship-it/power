@@ -105,3 +105,9 @@ These consumers run on `overnight/frontend-integration`, stacked over `overnight
 - The admin editor publishes the backend versioned settings and preserves the draft on rejection. Cart and checkout read the public projection for price previews, available methods and ordering pauses. The existing backend still decides whether to accept placement and determines actual totals.
 - Files changed in `Publish and consume effective store settings`: `src/components/shared/AuthProvider.tsx`, `src/hooks/use-storefront-settings.ts`, `src/lib/pricing.ts`, and `src/routes/{_shop.cart,_shop.checkout,admin.store,admin.payments}.tsx`.
 - Isolated Chromium verified rejected publish, revision payloads, successful publish, effective charges after refresh in a separate browser session, method availability, and checkout blocking when online ordering is paused. Merchant details, live hours enforcement, shared branding and hosted settings remain outside the verified contract.
+
+### FE-08 — Kitchen
+
+- Added `/admin/kitchen` using the verified clean-project queue projection and guarded transition RPC. Managers, admins and developers can see current tickets, quantities and add-ons. The queue refreshes on order events and polls as a fallback. The UI guards against stale reads and updates from another identity.
+- Files changed in `Add the staff kitchen queue`: `src/routes/admin.kitchen.tsx`, `src/lib/modules.ts`, and the generated `src/routeTree.gen.ts`.
+- Isolated mobile Chromium passed guest and customer denial, staff navigation, API error/retry, add-on display, stale transition rejection, successful progression and the empty queue. Actual hosted Kitchen availability remains unverified. Inventory and general Settings stay out of navigation pending approved scope and contracts.

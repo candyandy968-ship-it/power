@@ -278,7 +278,6 @@ export const defaultRoleModules: Record<StaffRole, ModuleId[]> = {
 };
 
 const deferredModules: ReadonlySet<ModuleId> = new Set([
-  "kitchen",
   "inventory",
   "settings",
 ]);
