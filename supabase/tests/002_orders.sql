@@ -13,12 +13,36 @@ select set_config('pindi.demo_items',
   '[{"product_id":"20000000-0000-4000-8000-000000000001","qty":2,"addon_ids":["30000000-0000-4000-8000-000000000001"]}]',
   true) as demo_items \gset
 
+create function pg_temp.reject_order_fixture() returns trigger
+language plpgsql as $$
+begin
+  if current_setting('pindi.reject_order_item', true) = 'on' then
+    raise sqlstate 'PZ001' using message = 'Synthetic failure while saving a line';
+  end if;
+  return new;
+end
+$$;
+create trigger pindi_test_reject_order_item before insert on public.order_items
+for each row execute function pg_temp.reject_order_fixture();
+
 set local role anon;
 do $$
 declare result record;
 begin
-  if (select discount_value from public.validate_promo(' demo10 ')) <> 10 then
+  if (select discount_value from public.validate_promo(' demo10 ')) is distinct from 10::numeric then
     raise exception 'Promo preview failed';
+  end if;
+  perform set_config('pindi.reject_order_item','on',true);
+  begin
+    perform public.place_order(
+      'Demo Guest','03001234567','Synthetic address','cod','online','Private note',null,'DEMO10',0,
+      current_setting('pindi.demo_items')::jsonb,'40000000-0000-4000-8000-000000000001');
+    raise exception 'Synthetic write failure did not abort checkout';
+  exception when sqlstate 'PZ001' then null;
+  end;
+  perform set_config('pindi.reject_order_item','off',true);
+  if (select discount_value from public.validate_promo('DEMO10')) is distinct from 10::numeric then
+    raise exception 'A failed item write consumed the promo';
   end if;
   select * into strict result from public.place_order(
     'Demo Guest','03001234567','Synthetic address','cod','online','Private note',null,'DEMO10',0,

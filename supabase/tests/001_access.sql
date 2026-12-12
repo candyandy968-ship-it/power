@@ -59,6 +59,12 @@ begin
   if (select count(*) from public.products) <> 3 then
     raise exception 'Manager cannot manage the full catalog';
   end if;
+  if exists (select 1 from public.profiles where role <> 'customer' and id <> auth.uid()) then
+    raise exception 'Manager can browse the staff directory';
+  end if;
+  if not exists (select 1 from public.profiles where role = 'customer') then
+    raise exception 'Manager cannot read customers';
+  end if;
   if exists (select 1 from public.promo_codes) or exists (select 1 from public.saved_addresses) then
     raise exception 'Manager can access protected data';
   end if;
