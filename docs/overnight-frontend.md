@@ -89,3 +89,13 @@ The root app on `overnight/frontend` started from `e9faf0c`. The nested `theapp/
 - FE-08 needs approved operations requirements and BE-09 contracts for Kitchen and Inventory, plus agreed scope and shared settings for general Settings. The repository has no approved stock model or kitchen queue/transition contract. Store Settings is a separate existing route.
 
 - Public read-only catalog requests to the configured Supabase host both stopped at proxy CONNECT 403. Database behavior is still unverified.
+
+## Stacked frontend integration against `172930b`
+
+These consumers run on `overnight/frontend-integration`, stacked over `overnight/backend-database`. The backend migrations and adapters are unchanged by the frontend work.
+
+### FE-02 — Retryable placement
+
+- Checkout and POS send a fresh retry key for a changed order and reuse the key for an equivalent retry while the form remains mounted. Order details and keys remain in memory. Reloading loses the attempt, so the UI still directs staff or customers to check the original order before starting another.
+- Files changed in `Reuse placement attempt keys for equivalent retries`: `src/hooks/use-order-attempt.ts` and `src/routes/{_shop.checkout,admin.pos}.tsx`.
+- Browser interception discarded the first checkout response. The retry used the same key, returned one confirmed order, cleared the cart and kept the key out of the URL. Changed-file ESLint and `git diff --check` passed. Integrated TypeScript had one pre-existing root error-boundary diagnostic.

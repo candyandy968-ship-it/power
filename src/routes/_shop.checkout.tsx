@@ -29,8 +29,10 @@ import {
   errorMessage,
   fetchSavedAddresses,
   placeOrder,
+  type PlaceOrderInput,
 } from "@/lib/api";
 import { fetchMyProfile } from "@/lib/auth-api";
+import { useOrderAttempt } from "@/hooks/use-order-attempt";
 import { useAuth } from "@/store/auth";
 
 const checkoutSchema = z
@@ -185,6 +187,7 @@ function CheckoutFormPage({ userId }: { userId: string | null }) {
 
   const [submitting, setSubmitting] = useState(false);
   const submitLock = useRef(false);
+  const { getRetryKey } = useOrderAttempt();
 
   async function onSubmit(values: CheckoutForm) {
     if (submitLock.current || lines.length === 0) return;
@@ -203,7 +206,7 @@ function CheckoutFormPage({ userId }: { userId: string | null }) {
     submitLock.current = true;
     setSubmitting(true);
     try {
-      const placed = await placeOrder({
+      const input: PlaceOrderInput = {
         customerName: values.name,
         phone: values.phone,
         address,
@@ -215,6 +218,10 @@ function CheckoutFormPage({ userId }: { userId: string | null }) {
           : {}),
         promoCode: promo?.code ?? null,
         lines: cartToOrderLines(lines),
+      };
+      const placed = await placeOrder({
+        ...input,
+        retryKey: getRetryKey(input),
       });
       if (useAuth.getState().userId !== userId || useAuth.getState().isLoading)
         return;
@@ -237,7 +244,7 @@ function CheckoutFormPage({ userId }: { userId: string | null }) {
         toast.error(
           errorMessage(
             err,
-            "We couldn’t confirm the order. Check with the store before trying again.",
+            "We couldn’t confirm the order. Retry with the same details here, or check with the store before placing a different order.",
           ),
         );
       }

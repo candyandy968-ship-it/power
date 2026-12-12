@@ -31,11 +31,13 @@ import {
   fetchProducts,
   placeOrder,
   type PlacedOrder,
+  type PlaceOrderInput,
 } from "@/lib/api";
 import { formatPKR } from "@/lib/format";
 import { hasConfirmedPlacement } from "@/lib/pricing";
 import { storeInfo } from "@/lib/store-config";
 import type { Product } from "@/lib/types";
+import { useOrderAttempt } from "@/hooks/use-order-attempt";
 import { useAuth } from "@/store/auth";
 
 export const Route = createFileRoute("/admin/pos")({
@@ -109,6 +111,7 @@ function PosPage() {
   const [payment, setPayment] = useState<PosPayment>("cash");
   const [recording, setRecording] = useState(false);
   const recordingLock = useRef(false);
+  const { getRetryKey, resetAttempt } = useOrderAttempt();
   const [sale, setSale] = useState<Sale | null>(null);
 
   const filteredProducts = useMemo(() => {
@@ -168,7 +171,7 @@ function PosPage() {
     recordingLock.current = true;
     setRecording(true);
     try {
-      const placed = await placeOrder({
+      const input: PlaceOrderInput = {
         customerName: "Walk-in",
         phone: "",
         address: "",
@@ -180,6 +183,10 @@ function PosPage() {
           qty: l.qty,
           addOnIds: [],
         })),
+      };
+      const placed = await placeOrder({
+        ...input,
+        retryKey: getRetryKey(input),
       });
       if (!hasConfirmedPlacement(placed)) {
         toast.error(
@@ -216,6 +223,7 @@ function PosPage() {
   };
 
   const resetSale = () => {
+    resetAttempt();
     setCart([]);
     setDiscountOn(false);
     setSale(null);
