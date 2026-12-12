@@ -192,8 +192,11 @@ queue.on(
 );
 try {
   const subscribed = Promise.withResolvers();
+  queue.on("system", {}, ({ extension, status }) => {
+    if (extension === "postgres_changes" && status === "ok")
+      subscribed.resolve();
+  });
   queue.subscribe((state) => {
-    if (state === "SUBSCRIBED") subscribed.resolve();
     if (state === "CHANNEL_ERROR" || state === "TIMED_OUT") {
       subscribed.reject(new Error(`Realtime subscribe failed (${state})`));
     }
@@ -218,6 +221,7 @@ try {
   assert.equal(event.customer_id, signedIn.user.id);
 } finally {
   await customer.removeChannel(queue);
+  await customer.realtime.disconnect();
 }
 
 successful(await customer.auth.signOut(), "Initial sign-out");
@@ -259,7 +263,7 @@ assert.ok(
     .error,
 );
 successful(
-  await client().auth.signInWithPassword({ email, password: newPassword }),
+  await customer.auth.signInWithPassword({ email, password: newPassword }),
   "New password sign-in",
 );
 
@@ -278,6 +282,7 @@ const inbox = successful(
   "Customer inbox isolation",
 );
 assert.deepEqual(inbox, []);
+successful(await customer.auth.signOut(), "Final sign-out");
 
 console.log(
   "Local Supabase verified PostgREST, order concurrency, tracking, Realtime, Auth recovery and contact submission.",

@@ -689,9 +689,11 @@ export function subscribeToOrders(onChange: () => void): () => void {
       { event: "*", schema: "public", table: "order_items" },
       notifyOrderListeners,
     )
-    .subscribe((status) => {
-      if (status === "SUBSCRIBED") notifyOrderListeners();
-    });
+    .on("system", {}, ({ extension, status }) => {
+      if (extension === "postgres_changes" && status === "ok")
+        notifyOrderListeners();
+    })
+    .subscribe();
 
   return () => {
     orderListeners.delete(listener);
