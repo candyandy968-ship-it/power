@@ -35,8 +35,14 @@ The root app on `overnight/frontend` started from `e9faf0c`. The nested `theapp/
 
 - Orders distinguish loading, service failures and empty results. Manager cancellation is blocked through both staff controls. A status update is confirmed through the existing staff lookup before success is shown. A read-back can only verify the observable result; BE-03 still owns atomic, authorized transitions.
 - Staff receipt sheets use the same printable persisted snapshot and breakdown as signed-in customer receipts. The order list uses one column on narrow screens.
-- Files changed in `Verify staff order changes and reuse the printable receipt`: `src/routes/admin.orders.tsx` and `src/components/shared/Receipt.tsx`. Changed-file ESLint and `git diff --check` passed.
+- Files changed in `9241dbe` (`Verify staff order changes and reuse the printable receipt`): `src/routes/admin.orders.tsx` and `src/components/shared/Receipt.tsx`. Changed-file ESLint and `git diff --check` passed.
 - Desktop Chromium passed service outage/retry, manager cancellation guard, unconfirmed zero-row update, successful read-back, and print invocation against fixtures.
+
+## FE-03 — Honest shared-settings availability
+
+- Store and Payments show read-only current application configuration with an unavailable state for shared edits. The maintenance component no longer simulates a storefront state change. Brand and seasonal themes retain browser-local previews with accessible field names and scope labels.
+- Files changed in `Show shared settings as unavailable and label local previews`: `src/routes/admin.{brand,maintenance,payments,store,themes}.tsx`. Changed-file ESLint and `git diff --check` passed.
+- Mobile Chromium passed read-only settings and local preview checks. A brand edit survived reload in one test browser context and did not appear in a separate context.
 
 ## Remaining dependencies
 
