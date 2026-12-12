@@ -7,9 +7,16 @@ The root app on `overnight/frontend` started from `e9faf0c`. The nested `theapp/
 - Staff routes and navigation use the module registry. Device-local visibility settings can narrow the existing role defaults. Dashboard is always available to staff and Developer Tools is reserved for developers. Logs and Maintenance deny entry pending a reviewed access decision.
 - Removed dead Kitchen, Inventory, and general Settings links, the unwired staff search and notification controls, and simulated passkey reset. Staff role changes require developer UI access and a read-back before the UI reports success. Database authorization and audit behavior still require BE-02 verification.
 - Mobile navigation uses the shared Sheet, with keyboard dismissal and focus return. Profile restore rejects stale responses, the console distinguishes an unavailable profile from a signed-out session, and account or role changes cancel and clear private React Query data.
-- Files changed in the commit named `Guard staff routes and remove unwired navigation`: `src/components/admin/AdminShell.tsx`, `src/components/shared/AuthProvider.tsx`, `src/lib/{authorization,modules}.ts`, `src/routes/admin{,.developer,.users}.tsx`, and `src/store/auth.ts`.
+- Files changed in `704f410` (`Guard staff routes and remove unwired navigation`): `src/components/admin/AdminShell.tsx`, `src/components/shared/AuthProvider.tsx`, `src/lib/{authorization,modules}.ts`, `src/routes/admin{,.developer,.users}.tsx`, and `src/store/auth.ts`.
 - Chromium at 390×844 passed synthetic guest, customer, manager, admin and developer route tests, including direct URLs, developer refresh, unavailable profile, missing links, navigation, Escape, focus return, and staff sign-out. Browser requests were isolated from the configured backend.
-- `git diff --check` and ESLint for changed files passed. TypeScript reported the same nine pre-existing diagnostics as the starting branch.
+- `git diff --check` and ESLint for changed files passed. TypeScript reported the same ten pre-existing diagnostics as the starting branch.
+
+## FE-02 — Checkout and order confirmation
+
+- Checkout preserves the cart and fields on placement failure, prevents concurrent submits in the mounted form, and shows returned totals only after the existing placement adapter acknowledges the order. The confirmation is scoped to the active identity, lives in memory, and falls back to tracking on a direct URL or refresh.
+- The checkout estimate is labeled and the decorative wallet QR was removed. Wallet transactions use the existing manual reference workflow.
+- Files changed in `Show order confirmation only after placement`: `src/routes/_shop.{checkout,order-success}.tsx`. Changed-file ESLint and `git diff --check` passed, and two frontend TypeScript diagnostics were resolved.
+- Mobile Chromium passed fixture coverage for rejected placement, retry with retained input, returned amounts, cart clearing, spoofed URL, and refresh. No order was placed against the configured service.
 
 ## Remaining dependencies
 

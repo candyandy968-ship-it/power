@@ -1,12 +1,12 @@
-import { useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { AnimatePresence, motion } from "motion/react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
-import { Banknote, MapPin, QrCode, Smartphone } from "lucide-react";
+import { Banknote, MapPin, Smartphone } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -24,13 +24,22 @@ import { cartSubtotal, useCart } from "@/store/cart";
 import { formatPKR } from "@/lib/format";
 import { TAX_RATE, computeTotals } from "@/lib/pricing";
 import { storeInfo } from "@/lib/store-config";
-import { cartToOrderLines, errorMessage, fetchSavedAddresses, placeOrder } from "@/lib/api";
+import {
+  cartToOrderLines,
+  errorMessage,
+  fetchSavedAddresses,
+  placeOrder,
+} from "@/lib/api";
 import { fetchMyProfile } from "@/lib/auth-api";
 import { useAuth } from "@/store/auth";
 
 const checkoutSchema = z
   .object({
-    name: z.string().trim().min(2, "Enter your full name").max(80, "That name is too long"),
+    name: z
+      .string()
+      .trim()
+      .min(2, "Enter your full name")
+      .max(80, "That name is too long"),
     phone: z
       .string()
       .trim()
@@ -45,10 +54,18 @@ const checkoutSchema = z
   })
   .superRefine((data, ctx) => {
     if (data.addressId === "new" && !data.newAddress?.trim()) {
-      ctx.addIssue({ code: "custom", path: ["newAddress"], message: "Enter your delivery address" });
+      ctx.addIssue({
+        code: "custom",
+        path: ["newAddress"],
+        message: "Enter your delivery address",
+      });
     }
     if (data.payment !== "cod" && !data.transactionId?.trim()) {
-      ctx.addIssue({ code: "custom", path: ["transactionId"], message: "Transaction ID is required" });
+      ctx.addIssue({
+        code: "custom",
+        path: ["transactionId"],
+        message: "Transaction ID is required",
+      });
     }
   });
 
@@ -60,30 +77,69 @@ export const Route = createFileRoute("/_shop/checkout")({
       { title: "Checkout — PINDI CRUST" },
       {
         name: "description",
-        content: "Confirm delivery details and payment method to complete your PINDI CRUST order.",
+        content:
+          "Confirm delivery details and payment method to complete your PINDI CRUST order.",
       },
       { property: "og:title", content: "Checkout — PINDI CRUST" },
-      { property: "og:description", content: "Fast, secure checkout for hearth-baked favourites." },
+      {
+        property: "og:description",
+        content: "Fast, secure checkout for hearth-baked favourites.",
+      },
     ],
   }),
   component: CheckoutPage,
 });
 
 function CheckoutPage() {
+  const userId = useAuth((s) => s.userId);
+  const authLoading = useAuth((s) => s.isLoading);
+  const profileUnavailable = useAuth((s) => s.profileUnavailable);
+
+  if (authLoading)
+    return (
+      <p className="p-6 text-center" role="status">
+        Loading checkout…
+      </p>
+    );
+  if (profileUnavailable) {
+    return (
+      <div className="p-6 text-center">
+        <p role="alert">
+          Checkout is unavailable while your account profile cannot be loaded.
+        </p>
+        <Button
+          className="mt-4"
+          variant="outline"
+          onClick={() => window.location.reload()}
+        >
+          Retry
+        </Button>
+      </div>
+    );
+  }
+
+  return <CheckoutFormPage key={userId ?? "guest"} userId={userId} />;
+}
+
+function CheckoutFormPage({ userId }: { userId: string | null }) {
   const lines = useCart((s) => s.lines);
   const promo = useCart((s) => s.promo);
   const clear = useCart((s) => s.clear);
   const navigate = Route.useNavigate();
-  const userId = useAuth((s) => s.userId);
+  const queryClient = useQueryClient();
   const accountName = useAuth((s) => s.name);
 
   // Saved addresses and the phone number belong to a signed-in account. Guests just type them in.
-  const { data: addresses = [] } = useQuery({
+  const { data: addresses = [], isError: addressesUnavailable } = useQuery({
     queryKey: ["saved-addresses", userId],
     queryFn: fetchSavedAddresses,
     enabled: !!userId,
   });
-  const { data: profile } = useQuery({ queryKey: ["me", userId], queryFn: fetchMyProfile, enabled: !!userId });
+  const { data: profile } = useQuery({
+    queryKey: ["me", userId],
+    queryFn: fetchMyProfile,
+    enabled: !!userId,
+  });
 
   const form = useForm<CheckoutForm>({
     resolver: zodResolver(checkoutSchema),
@@ -101,13 +157,19 @@ function CheckoutPage() {
   // Fill in what we already know, without overwriting anything the customer has typed.
   useEffect(() => {
     if (!userId) return;
-    if (!form.getValues("name") && accountName && accountName !== "Guest") form.setValue("name", accountName);
-    if (!form.getValues("phone") && profile?.phone) form.setValue("phone", profile.phone);
+    if (!form.getValues("name") && accountName && accountName !== "Guest")
+      form.setValue("name", accountName);
+    if (!form.getValues("phone") && profile?.phone)
+      form.setValue("phone", profile.phone);
   }, [userId, accountName, profile, form]);
 
   useEffect(() => {
     const preferred = addresses.find((a) => a.isDefault) ?? addresses[0];
-    if (preferred && form.getValues("addressId") === "new" && !form.formState.dirtyFields.addressId) {
+    if (
+      preferred &&
+      form.getValues("addressId") === "new" &&
+      !form.formState.dirtyFields.addressId
+    ) {
       form.setValue("addressId", preferred.id);
     }
   }, [addresses, form]);
@@ -116,16 +178,29 @@ function CheckoutPage() {
   const addressId = form.watch("addressId");
 
   // Preview only. The database recalculates everything when the order is placed.
-  const { subtotal, discount, tax, deliveryFee, total } = computeTotals(cartSubtotal(lines), promo);
+  const { subtotal, discount, tax, deliveryFee, total } = computeTotals(
+    cartSubtotal(lines),
+    promo,
+  );
 
   const [submitting, setSubmitting] = useState(false);
+  const submitLock = useRef(false);
 
   async function onSubmit(values: CheckoutForm) {
+    if (submitLock.current || lines.length === 0) return;
     const address =
       values.addressId === "new"
         ? (values.newAddress ?? "")
         : (addresses.find((a) => a.id === values.addressId)?.line ?? "");
 
+    if (!address.trim()) {
+      form.setError("addressId", {
+        message: "Select an available address or enter a new one.",
+      });
+      return;
+    }
+
+    submitLock.current = true;
     setSubmitting(true);
     try {
       const placed = await placeOrder({
@@ -134,18 +209,50 @@ function CheckoutPage() {
         address,
         payment: values.payment,
         source: "online",
-        notes: values.notes,
-        transactionId: values.payment === "cod" ? undefined : values.transactionId,
+        ...(values.notes ? { notes: values.notes } : {}),
+        ...(values.payment !== "cod" && values.transactionId
+          ? { transactionId: values.transactionId }
+          : {}),
         promoCode: promo?.code ?? null,
         lines: cartToOrderLines(lines),
       });
-      clear();
-      toast.success("Order placed successfully!");
-      navigate({ to: "/order-success", search: { orderId: placed.orderNumber } });
+      if (useAuth.getState().userId !== userId || useAuth.getState().isLoading)
+        return;
+
+      if (
+        typeof placed.orderNumber !== "string" ||
+        !placed.orderNumber.trim() ||
+        ![
+          placed.subtotal,
+          placed.discount,
+          placed.deliveryFee,
+          placed.tax,
+          placed.total,
+        ].every((amount) => Number.isFinite(amount) && amount >= 0)
+      ) {
+        toast.error(
+          "We couldn’t confirm the order details. Check with the store before placing another order.",
+        );
+        return;
+      }
+
+      queryClient.setQueryData(["order-placement", userId], placed);
+      if (useCart.getState().lines === lines) clear();
+      await navigate({
+        to: "/order-success",
+        search: { orderId: placed.orderNumber },
+      });
     } catch (err) {
-      console.error(err);
-      toast.error(errorMessage(err, "Couldn't place your order. Please try again."));
+      if (useAuth.getState().userId === userId) {
+        toast.error(
+          errorMessage(
+            err,
+            "We couldn’t confirm the order. Check with the store before trying again.",
+          ),
+        );
+      }
     } finally {
+      submitLock.current = false;
       setSubmitting(false);
     }
   }
@@ -154,9 +261,16 @@ function CheckoutPage() {
     return (
       <div className="mx-auto max-w-lg px-4 py-16 text-center">
         <h1 className="font-display text-2xl font-bold">Your cart is empty</h1>
-        <p className="mt-2 text-sm text-muted-foreground">Add something delicious before checking out.</p>
+        <p className="mt-2 text-sm text-muted-foreground">
+          Add something delicious before checking out.
+        </p>
         <Button asChild variant="hero" className="mt-5">
-          <Link to="/menu" search={{ category: undefined, sort: "popularity" as const }}>Browse Menu</Link>
+          <Link
+            to="/menu"
+            search={{ category: undefined, sort: "popularity" as const }}
+          >
+            Browse Menu
+          </Link>
         </Button>
       </div>
     );
@@ -164,7 +278,9 @@ function CheckoutPage() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 sm:py-12">
-      <h1 className="font-display text-2xl leading-tight font-bold sm:text-4xl">Checkout</h1>
+      <h1 className="font-display text-2xl leading-tight font-bold sm:text-4xl">
+        Checkout
+      </h1>
 
       <Form {...form}>
         <form
@@ -185,7 +301,11 @@ function CheckoutPage() {
                     <FormItem>
                       <FormLabel>Full Name</FormLabel>
                       <FormControl>
-                        <Input placeholder="Ayesha Khan" {...field} />
+                        <Input
+                          autoComplete="name"
+                          placeholder="Ayesha Khan"
+                          {...field}
+                        />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -198,7 +318,12 @@ function CheckoutPage() {
                     <FormItem>
                       <FormLabel>Phone Number</FormLabel>
                       <FormControl>
-                        <Input placeholder="+92 300 1234567" {...field} />
+                        <Input
+                          type="tel"
+                          autoComplete="tel"
+                          placeholder="+92 300 1234567"
+                          {...field}
+                        />
                       </FormControl>
                       <FormMessage />
                     </FormItem>
@@ -224,9 +349,15 @@ function CheckoutPage() {
                             htmlFor={a.id}
                             className="flex min-w-0 items-start gap-3 rounded-xl border border-border/70 bg-background px-3 py-2.5 has-[[data-state=checked]]:border-primary"
                           >
-                            <RadioGroupItem value={a.id} id={a.id} className="mt-0.5" />
+                            <RadioGroupItem
+                              value={a.id}
+                              id={a.id}
+                              className="mt-0.5"
+                            />
                             <span className="min-w-0">
-                              <span className="block text-sm font-bold">{a.label}</span>
+                              <span className="block text-sm font-bold">
+                                {a.label}
+                              </span>
                               <span className="block truncate text-xs text-muted-foreground">
                                 {a.line}
                               </span>
@@ -237,8 +368,14 @@ function CheckoutPage() {
                           htmlFor="new"
                           className="flex min-w-0 items-start gap-3 rounded-xl border border-border/70 bg-background px-3 py-2.5 has-[[data-state=checked]]:border-primary"
                         >
-                          <RadioGroupItem value="new" id="new" className="mt-0.5" />
-                          <span className="text-sm font-bold">Add a new address</span>
+                          <RadioGroupItem
+                            value="new"
+                            id="new"
+                            className="mt-0.5"
+                          />
+                          <span className="text-sm font-bold">
+                            Add a new address
+                          </span>
                         </Label>
                       </RadioGroup>
                     </FormControl>
@@ -246,6 +383,13 @@ function CheckoutPage() {
                   </FormItem>
                 )}
               />
+
+              {addressesUnavailable && (
+                <p className="mt-2 text-sm text-muted-foreground" role="status">
+                  Saved addresses are unavailable. You can enter a delivery
+                  address below.
+                </p>
+              )}
 
               <AnimatePresence>
                 {addressId === "new" && (
@@ -262,7 +406,10 @@ function CheckoutPage() {
                         <FormItem className="mt-4">
                           <FormLabel>New Address</FormLabel>
                           <FormControl>
-                            <Textarea placeholder="House, street, area, city" {...field} />
+                            <Textarea
+                              placeholder="House, street, area, city"
+                              {...field}
+                            />
                           </FormControl>
                           <FormMessage />
                         </FormItem>
@@ -279,7 +426,10 @@ function CheckoutPage() {
                   <FormItem className="mt-4">
                     <FormLabel>Order Notes (optional)</FormLabel>
                     <FormControl>
-                      <Textarea placeholder="Ring the bell, less spicy, etc." {...field} />
+                      <Textarea
+                        placeholder="Ring the bell, less spicy, etc."
+                        {...field}
+                      />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -296,11 +446,27 @@ function CheckoutPage() {
                 render={({ field }) => (
                   <FormItem className="mt-4">
                     <FormControl>
-                      <RadioGroup value={field.value} onValueChange={field.onChange} className="gap-2">
+                      <RadioGroup
+                        value={field.value}
+                        onValueChange={field.onChange}
+                        className="gap-2"
+                      >
                         {[
-                          { id: "cod", label: "Cash on Delivery", icon: Banknote },
-                          { id: "easypaisa", label: "EasyPaisa", icon: Smartphone },
-                          { id: "jazzcash", label: "JazzCash", icon: Smartphone },
+                          {
+                            id: "cod",
+                            label: "Cash on Delivery",
+                            icon: Banknote,
+                          },
+                          {
+                            id: "easypaisa",
+                            label: "EasyPaisa",
+                            icon: Smartphone,
+                          },
+                          {
+                            id: "jazzcash",
+                            label: "JazzCash",
+                            icon: Smartphone,
+                          },
                         ].map((m) => (
                           <Label
                             key={m.id}
@@ -309,7 +475,9 @@ function CheckoutPage() {
                           >
                             <RadioGroupItem value={m.id} id={m.id} />
                             <m.icon className="size-4 shrink-0 text-primary" />
-                            <span className="text-sm font-semibold">{m.label}</span>
+                            <span className="text-sm font-semibold">
+                              {m.label}
+                            </span>
                           </Label>
                         ))}
                       </RadioGroup>
@@ -328,16 +496,17 @@ function CheckoutPage() {
                   >
                     <div className="mt-4 rounded-2xl bg-primary-soft p-4">
                       <p className="text-sm font-bold text-primary">
-                        Send payment to {payment === "easypaisa" ? "EasyPaisa" : "JazzCash"}
+                        Send payment to{" "}
+                        {payment === "easypaisa" ? "EasyPaisa" : "JazzCash"}
                       </p>
                       <p className="mt-1 font-display text-lg font-bold">
-                        {payment === "easypaisa" ? storeInfo.merchantEasypaisa : storeInfo.merchantJazzcash}
+                        {payment === "easypaisa"
+                          ? storeInfo.merchantEasypaisa
+                          : storeInfo.merchantJazzcash}
                       </p>
-                      <div className="mt-3 grid size-28 place-items-center rounded-xl border border-dashed border-primary/40 bg-card">
-                        <QrCode className="size-14 text-primary/60" />
-                      </div>
-                      <p className="mt-2 text-[11px] text-muted-foreground">
-                        Scan the QR or send manually, then enter your transaction ID below.
+                      <p className="mt-2 text-xs text-muted-foreground">
+                        Send the payment manually and enter the transaction ID
+                        for the store to review.
                       </p>
                     </div>
                     <FormField
@@ -365,11 +534,16 @@ function CheckoutPage() {
               <h2 className="text-sm font-bold">Order Summary</h2>
               <ul className="mt-3 space-y-2">
                 {lines.map((l) => (
-                  <li key={l.key} className="flex min-w-0 items-center justify-between gap-2 text-sm">
+                  <li
+                    key={l.key}
+                    className="flex min-w-0 items-center justify-between gap-2 text-sm"
+                  >
                     <span className="min-w-0 truncate text-muted-foreground">
                       {l.qty} × {l.name}
                     </span>
-                    <span className="shrink-0 font-semibold">{formatPKR(l.unitPrice * l.qty)}</span>
+                    <span className="shrink-0 font-semibold">
+                      {formatPKR(l.unitPrice * l.qty)}
+                    </span>
                   </li>
                 ))}
               </ul>
@@ -381,7 +555,9 @@ function CheckoutPage() {
                 {discount > 0 && (
                   <div className="flex justify-between">
                     <dt className="text-muted-foreground">Discount</dt>
-                    <dd className="font-semibold text-primary">-{formatPKR(discount)}</dd>
+                    <dd className="font-semibold text-primary">
+                      -{formatPKR(discount)}
+                    </dd>
                   </div>
                 )}
                 <div className="flex justify-between">
@@ -389,16 +565,26 @@ function CheckoutPage() {
                   <dd className="font-semibold">{formatPKR(deliveryFee)}</dd>
                 </div>
                 <div className="flex justify-between">
-                  <dt className="text-muted-foreground">Tax ({Math.round(TAX_RATE * 100)}%)</dt>
+                  <dt className="text-muted-foreground">
+                    Tax ({Math.round(TAX_RATE * 100)}%)
+                  </dt>
                   <dd className="font-semibold">{formatPKR(tax)}</dd>
                 </div>
                 <div className="flex justify-between border-t border-border pt-2 font-bold">
-                  <dt>Total</dt>
-                  <dd className="font-display text-lg text-primary">{formatPKR(total)}</dd>
+                  <dt>Estimated total</dt>
+                  <dd className="font-display text-lg text-primary">
+                    {formatPKR(total)}
+                  </dd>
                 </div>
               </dl>
             </div>
-            <Button type="submit" size="lg" variant="hero" className="w-full min-h-12" disabled={submitting}>
+            <Button
+              type="submit"
+              size="lg"
+              variant="hero"
+              className="w-full min-h-12"
+              disabled={submitting}
+            >
               {submitting ? "Placing Order…" : "Place Order"}
             </Button>
           </aside>
