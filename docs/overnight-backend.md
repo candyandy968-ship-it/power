@@ -17,6 +17,12 @@ The configured Supabase Auth health request from the selected Cloud executor ret
 | `20261212000300_settings.sql` | Versioned settings, storefront view, admin/developer settings RPCs | Migration applied. Order defaults verified by `002_orders.sql` |
 | `20261212000400_orders.sql` | Atomic order, snapshots and promo redemption, optional retry key, scoped tracking, audited transitions and notifications | `002_orders.sql` passed on PostgreSQL 17 |
 
+| `20261212000500_catalog_customer_data.sql` | Atomic staff category reorder, customer address defaults, aggregate own-order stats | `003_settings_and_records.sql` passed |
+| `20261212000600_reporting.sql` | Existing analytics/report RPCs with Karachi date boundaries, bounded date ranges, explicit cancellation treatment and trusted report author | `003_settings_and_records.sql` passed |
+| `20261212000700_communications.sql` | Durable contact inbox, administrator-only reads/handled state, bounded submission | `003_settings_and_records.sql` passed |
+
+The legacy report RPCs take a number of days. The current UI's custom dates, calendar-quarter labels, export encoding and downloadable artifacts need the reporting frontend handoff. The contact inbox gives a submission receipt. An operator must be assigned to monitor the inbox before enabling public submissions. Outbound email delivery and sender abuse protection beyond the sender/global caps require deployment decisions.
+
 ## Local setup
 
 Use Docker, a supported Supabase CLI and Node 24. The repo config targets PostgreSQL 17. From the root, against an unlinked local stack:
