@@ -41,8 +41,15 @@ The root app on `overnight/frontend` started from `e9faf0c`. The nested `theapp/
 ## FE-03 — Honest shared-settings availability
 
 - Store and Payments show read-only current application configuration with an unavailable state for shared edits. The maintenance component no longer simulates a storefront state change. Brand and seasonal themes retain browser-local previews with accessible field names and scope labels.
-- Files changed in `Show shared settings as unavailable and label local previews`: `src/routes/admin.{brand,maintenance,payments,store,themes}.tsx`. Changed-file ESLint and `git diff --check` passed.
+- Files changed in `f66f877` (`Show shared settings as unavailable and label local previews`): `src/routes/admin.{brand,maintenance,payments,store,themes}.tsx`. Changed-file ESLint and `git diff --check` passed.
 - Mobile Chromium passed read-only settings and local preview checks. A brand edit survived reload in one test browser context and did not appear in a separate context.
+
+## FE-04 — Account forms and unavailable recovery
+
+- Recovery now shows an unavailable page pending BE-05. Removed Google and Apple demo controls. Sign-in and registration labels point to the inputs and submit only after hydration.
+- Profile distinguishes account and statistics read failures, keeps profile edits through refreshes, and reports sign-out according to the local session outcome. Address and notification reads are keyed by identity. Notifications wait for a refreshed stored read state. Address updates wait for a read-back and refresh after an interrupted default change.
+- Files changed in `Remove simulated recovery and verify saved account changes`: `src/routes/{login,register,forgot-password}.tsx` and `src/routes/_shop.{addresses,notifications,profile}.tsx`. Changed-file ESLint and `git diff --check` passed.
+- Mobile Chromium passed accessible sign-in/registration controls, authentication rejection, unavailable recovery, notification error/retry, partial default-address failure, unavailable statistics, sign-out error feedback and private-address removal after sign-out. Atomic default selection is still BE-07 work.
 
 ## Remaining dependencies
 

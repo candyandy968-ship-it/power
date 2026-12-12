@@ -31,7 +31,12 @@ import {
 import { EmptyState, PageHeader } from "@/components/shared/Primitives";
 import { Skeleton } from "@/components/ui/skeleton";
 import { formatPKR } from "@/lib/format";
-import { TIER_THRESHOLDS, errorMessage, fetchMyOrderStats, tierFor } from "@/lib/api";
+import {
+  TIER_THRESHOLDS,
+  errorMessage,
+  fetchMyOrderStats,
+  tierFor,
+} from "@/lib/api";
 import { fetchMyProfile, updateMyProfile } from "@/lib/auth-api";
 import { useAuth } from "@/store/auth";
 import { useHydrated } from "@/hooks/use-hydrated";
@@ -42,17 +47,25 @@ export const Route = createFileRoute("/_shop/profile")({
       { title: "My Profile — PINDI CRUST" },
       {
         name: "description",
-        content: "Manage your PINDI CRUST profile, loyalty tier, order stats and account details.",
+        content:
+          "Manage your PINDI CRUST profile, loyalty tier, order stats and account details.",
       },
       { property: "og:title", content: "My Profile — PINDI CRUST" },
-      { property: "og:description", content: "View and update your PINDI CRUST account." },
+      {
+        property: "og:description",
+        content: "View and update your PINDI CRUST account.",
+      },
     ],
   }),
   component: ProfilePage,
 });
 
 const schema = z.object({
-  name: z.string().trim().min(2, "Enter your full name").max(80, "That name is too long"),
+  name: z
+    .string()
+    .trim()
+    .min(2, "Enter your full name")
+    .max(80, "That name is too long"),
   // Shown for reference only: changing an email goes through Supabase Auth, not this form.
   email: z.string(),
   phone: z
@@ -72,16 +85,48 @@ const quickLinks = [
 ] as const;
 
 function ProfilePage() {
+  const userId = useAuth((state) => state.userId);
+  return <ProfileContent key={userId ?? "guest"} />;
+}
+
+function ProfileContent() {
   const hydrated = useHydrated();
-  const { name, email, role, userId, isLoading: authLoading, signOut } = useAuth();
+  const {
+    name,
+    email,
+    role,
+    userId,
+    isLoading: authLoading,
+    profileUnavailable,
+    signOut,
+  } = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
 
-  const { data: profile } = useQuery({ queryKey: ["me", userId], queryFn: fetchMyProfile, enabled: !!userId });
-  const { data: stats } = useQuery({ queryKey: ["my-order-stats", userId], queryFn: fetchMyOrderStats, enabled: !!userId });
+  const {
+    data: profile,
+    isLoading: profileLoading,
+    isError: profileError,
+    refetch: retryProfile,
+  } = useQuery({
+    queryKey: ["me", userId],
+    queryFn: fetchMyProfile,
+    enabled: !!userId,
+  });
+  const {
+    data: stats,
+    isLoading: statsLoading,
+    isError: statsError,
+    refetch: retryStats,
+  } = useQuery({
+    queryKey: ["my-order-stats", userId],
+    queryFn: fetchMyOrderStats,
+    enabled: !!userId,
+  });
 
   const form = useForm<FormValues>({
     resolver: zodResolver(schema),
+    resetOptions: { keepDirtyValues: true },
     values: {
       name: hydrated ? name : "Guest",
       email: hydrated ? email : "",
@@ -90,17 +135,46 @@ function ProfilePage() {
   });
 
   const save = useMutation({
-    mutationFn: (values: FormValues) => updateMyProfile({ name: values.name, phone: values.phone }),
+    mutationFn: (values: FormValues) =>
+      updateMyProfile({ name: values.name, phone: values.phone }),
     onSuccess: (updated) => {
+      if (useAuth.getState().userId !== updated.id) return;
+      form.reset({
+        name: updated.name ?? updated.email,
+        email: updated.email,
+        phone: updated.phone ?? "",
+      });
       // Keep the header/account name in sync without a reload.
       useAuth.getState()._applyProfile(updated);
       queryClient.setQueryData(["me", userId], updated);
       toast.success("Profile updated");
     },
-    onError: (err) => toast.error(errorMessage(err, "Couldn't save your profile. Please try again.")),
+    onError: (err) => {
+      if (useAuth.getState().userId === userId) {
+        toast.error(
+          errorMessage(err, "Couldn't save your profile. Please try again."),
+        );
+      }
+    },
   });
 
-  const onSubmit = (values: FormValues) => save.mutate(values);
+  const onSubmit = (values: FormValues) => {
+    if (userId && profile && !profileError && !save.isPending)
+      save.mutate(values);
+  };
+  const logout = useMutation({
+    mutationFn: signOut,
+    onSuccess: () => navigate({ to: "/" }),
+    onError: () => {
+      if (useAuth.getState().userId === null) {
+        toast.warning(
+          "Signed out on this device. Other sessions could not be ended.",
+        );
+        return navigate({ to: "/" });
+      }
+      toast.error("Couldn’t sign out. Try again.");
+    },
+  });
 
   const initials = (hydrated ? name : "Guest")
     .split(" ")
@@ -118,8 +192,28 @@ function ProfilePage() {
   if (authLoading) {
     return (
       <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
-        <PageHeader title="My Profile" subtitle="Manage your account details and preferences." />
+        <PageHeader
+          title="My Profile"
+          subtitle="Manage your account details and preferences."
+        />
         <Skeleton className="mt-8 h-64 w-full rounded-3xl" />
+      </div>
+    );
+  }
+
+  if (profileUnavailable) {
+    return (
+      <div className="mx-auto max-w-5xl px-4 py-8">
+        <EmptyState
+          icon={<User className="size-7" />}
+          title="Profile unavailable"
+          description="Your account profile could not be loaded."
+          action={
+            <Button variant="outline" onClick={() => window.location.reload()}>
+              Retry
+            </Button>
+          }
+        />
       </div>
     );
   }
@@ -127,7 +221,10 @@ function ProfilePage() {
   if (!userId) {
     return (
       <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
-        <PageHeader title="My Profile" subtitle="Manage your account details and preferences." />
+        <PageHeader
+          title="My Profile"
+          subtitle="Manage your account details and preferences."
+        />
         <div className="mt-10">
           <EmptyState
             icon={<LogIn className="size-7" />}
@@ -151,7 +248,10 @@ function ProfilePage() {
 
   return (
     <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
-      <PageHeader title="My Profile" subtitle="Manage your account details and preferences." />
+      <PageHeader
+        title="My Profile"
+        subtitle="Manage your account details and preferences."
+      />
 
       <div className="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="space-y-6">
@@ -160,8 +260,12 @@ function ProfilePage() {
               {initials}
             </span>
             <div className="min-w-0">
-              <p className="truncate text-lg font-bold">{hydrated ? name : "Guest"}</p>
-              <p className="truncate text-sm text-muted-foreground">{hydrated ? email : ""}</p>
+              <p className="truncate text-lg font-bold">
+                {hydrated ? name : "Guest"}
+              </p>
+              <p className="truncate text-sm text-muted-foreground">
+                {hydrated ? email : ""}
+              </p>
               <span className="mt-1 inline-block rounded-full bg-primary-soft px-2.5 py-0.5 text-[11px] font-bold text-primary capitalize">
                 {hydrated ? role : "guest"}
               </span>
@@ -170,61 +274,101 @@ function ProfilePage() {
 
           <div className="rounded-3xl border border-border/70 bg-card p-5 shadow-soft sm:p-6">
             <h2 className="font-display text-lg font-bold">Account Details</h2>
-            <Form {...form}>
-              <form onSubmit={form.handleSubmit(onSubmit)} className="mt-4 space-y-4">
-                <FormField
-                  control={form.control}
-                  name="name"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Full name</FormLabel>
-                      <FormControl>
+            {profileLoading ? (
+              <p className="mt-4 text-sm text-muted-foreground" role="status">
+                Loading account details…
+              </p>
+            ) : profileError || !profile ? (
+              <div className="mt-4">
+                <p className="text-sm text-destructive" role="alert">
+                  Account details are unavailable.
+                </p>
+                <Button
+                  className="mt-2"
+                  variant="outline"
+                  onClick={() => retryProfile()}
+                >
+                  Retry
+                </Button>
+              </div>
+            ) : (
+              <Form {...form}>
+                <form
+                  onSubmit={form.handleSubmit(onSubmit)}
+                  className="mt-4 space-y-4"
+                >
+                  <FormField
+                    control={form.control}
+                    name="name"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Full name</FormLabel>
                         <div className="relative">
                           <User className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-                          <Input className="pl-9" {...field} />
+                          <FormControl>
+                            <Input
+                              autoComplete="name"
+                              className="pl-9"
+                              {...field}
+                            />
+                          </FormControl>
                         </div>
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <FormField
-                  control={form.control}
-                  name="email"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Email</FormLabel>
-                      <FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={form.control}
+                    name="email"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Email</FormLabel>
                         <div className="relative">
                           <Mail className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-                          <Input className="pl-9" readOnly disabled {...field} />
+                          <FormControl>
+                            <Input
+                              className="pl-9"
+                              readOnly
+                              disabled
+                              {...field}
+                            />
+                          </FormControl>
                         </div>
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <FormField
-                  control={form.control}
-                  name="phone"
-                  render={({ field }) => (
-                    <FormItem>
-                      <FormLabel>Phone</FormLabel>
-                      <FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={form.control}
+                    name="phone"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Phone</FormLabel>
                         <div className="relative">
                           <Phone className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-                          <Input className="pl-9" {...field} />
+                          <FormControl>
+                            <Input
+                              type="tel"
+                              autoComplete="tel"
+                              className="pl-9"
+                              {...field}
+                            />
+                          </FormControl>
                         </div>
-                      </FormControl>
-                      <FormMessage />
-                    </FormItem>
-                  )}
-                />
-                <Button type="submit" variant="hero" disabled={save.isPending}>
-                  {save.isPending ? "Saving…" : "Save Changes"}
-                </Button>
-              </form>
-            </Form>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <Button
+                    type="submit"
+                    variant="hero"
+                    disabled={save.isPending}
+                  >
+                    {save.isPending ? "Saving…" : "Save Changes"}
+                  </Button>
+                </form>
+              </Form>
+            )}
           </div>
 
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -251,43 +395,73 @@ function ProfilePage() {
         </div>
 
         <div className="space-y-6">
-          <div className="bg-ember-gradient rounded-3xl p-6 text-primary-foreground shadow-lift">
-            <div className="flex items-center gap-2">
-              <Award className="size-5" />
-              <p className="text-xs font-bold tracking-wide uppercase">Loyalty Tier</p>
-            </div>
-            <p className="font-display mt-2 text-2xl font-bold">{tier} Crust Member</p>
-            <p className="mt-1 text-xs text-primary-foreground/80">
-              {nextTier
-                ? `${formatPKR(Math.max(nextTier.min - spent, 0))} more to reach ${nextTier.tier}. Keep ordering to level up.`
-                : "You've reached our highest tier. Thank you for being a regular!"}
+          {statsLoading ? (
+            <p className="text-sm text-muted-foreground" role="status">
+              Loading order stats…
             </p>
-          </div>
-
-          <div className="rounded-3xl border border-border/70 bg-card p-5 shadow-soft">
-            <h2 className="font-display text-base font-bold">Your Stats</h2>
-            <dl className="mt-4 grid grid-cols-3 gap-3">
-              {[
-                { k: String(stats?.orders ?? 0), v: "Orders", icon: Receipt },
-                { k: formatPKR(spent), v: "Spent", icon: Package },
-                { k: tier, v: "Tier", icon: Award },
-              ].map((s) => (
-                <div key={s.v} className="min-w-0 rounded-2xl bg-surface-container p-3 text-center">
-                  <dt className="font-display truncate text-sm font-bold text-primary sm:text-base">{s.k}</dt>
-                  <dd className="mt-0.5 truncate text-[11px] text-muted-foreground">{s.v}</dd>
+          ) : statsError || !stats ? (
+            <div className="rounded-3xl border border-border/70 bg-card p-5">
+              <h2 className="font-display text-base font-bold">Your Stats</h2>
+              <p className="mt-2 text-sm text-muted-foreground">
+                Order stats are unavailable.
+              </p>
+              <Button
+                className="mt-3"
+                variant="outline"
+                onClick={() => retryStats()}
+              >
+                Retry
+              </Button>
+            </div>
+          ) : (
+            <>
+              <div className="bg-ember-gradient rounded-3xl p-6 text-primary-foreground shadow-lift">
+                <div className="flex items-center gap-2">
+                  <Award className="size-5" />
+                  <p className="text-xs font-bold tracking-wide uppercase">
+                    Loyalty Tier
+                  </p>
                 </div>
-              ))}
-            </dl>
-          </div>
+                <p className="font-display mt-2 text-2xl font-bold">
+                  {tier} Crust Member
+                </p>
+                <p className="mt-1 text-xs text-primary-foreground/80">
+                  {nextTier
+                    ? `${formatPKR(Math.max(nextTier.min - spent, 0))} more to reach ${nextTier.tier}. Keep ordering to level up.`
+                    : "You've reached our highest tier. Thank you for being a regular!"}
+                </p>
+              </div>
+
+              <div className="rounded-3xl border border-border/70 bg-card p-5 shadow-soft">
+                <h2 className="font-display text-base font-bold">Your Stats</h2>
+                <dl className="mt-4 grid grid-cols-3 gap-3">
+                  {[
+                    { k: String(stats.orders), v: "Orders", icon: Receipt },
+                    { k: formatPKR(spent), v: "Spent", icon: Package },
+                    { k: tier, v: "Tier", icon: Award },
+                  ].map((s) => (
+                    <div
+                      key={s.v}
+                      className="min-w-0 rounded-2xl bg-surface-container p-3 text-center"
+                    >
+                      <dt className="font-display truncate text-sm font-bold text-primary sm:text-base">
+                        {s.k}
+                      </dt>
+                      <dd className="mt-0.5 truncate text-[11px] text-muted-foreground">
+                        {s.v}
+                      </dd>
+                    </div>
+                  ))}
+                </dl>
+              </div>
+            </>
+          )}
 
           <Button
             variant="outline"
             className="w-full"
-            onClick={() => {
-              signOut();
-              toast.success("Signed out");
-              navigate({ to: "/" });
-            }}
+            disabled={logout.isPending}
+            onClick={() => logout.mutate()}
           >
             <LogOut className="size-4" /> Sign Out
           </Button>
