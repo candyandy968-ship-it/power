@@ -80,8 +80,13 @@ The root app on `overnight/frontend` started from `e9faf0c`. The nested `theapp/
 
 ## FE-09 — Install prompt eligibility
 
-- The prompt in `src/components/customer/InstallPrompt.tsx` appears only after a native install event, respects dismissal and disappears after app installation. It presents itself as a dismissible section and stops promising unsupported app behavior.
+- In `36d2513`, the prompt in `src/components/customer/InstallPrompt.tsx` appears only after a native install event, respects dismissal and disappears after app installation. It presents itself as a dismissible section and stops promising unsupported app behavior.
 - Changed-file ESLint and `git diff --check` passed. Mobile Chromium verified no timer prompt, a synthetic native event, dismissal suppression and invoking the browser prompt. Manifest, service worker, split-origin and offline policy are deferred.
+
+## FE-06 — Dashboard and Analytics read states
+
+- The Dashboard uses Karachi midnight for recent order totals, hides shortcuts outside the current role and device visibility, and skips restricted analytics reads. Dashboard and Analytics distinguish outages from valid empty results.
+- Files changed in `Show reporting outages and respect dashboard permissions`: `src/routes/admin.{index,analytics}.tsx`. Desktop Chromium verified a manager made no restricted analytics requests, the date boundary used Karachi time, and failed reads could be retried. Changed-file ESLint and `git diff --check` passed.
 
 ## Remaining dependencies
 
