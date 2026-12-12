@@ -99,3 +99,9 @@ These consumers run on `overnight/frontend-integration`, stacked over `overnight
 - Checkout and POS send a fresh retry key for a changed order and reuse the key for an equivalent retry while the form remains mounted. Order details and keys remain in memory. Reloading loses the attempt, so the UI still directs staff or customers to check the original order before starting another.
 - Files changed in `Reuse placement attempt keys for equivalent retries`: `src/hooks/use-order-attempt.ts` and `src/routes/{_shop.checkout,admin.pos}.tsx`.
 - Browser interception discarded the first checkout response. The retry used the same key, returned one confirmed order, cleared the cart and kept the key out of the URL. Changed-file ESLint and `git diff --check` passed. Integrated TypeScript had one pre-existing root error-boundary diagnostic.
+
+### FE-02/03 — Effective charges and shared settings
+
+- The admin editor publishes the backend versioned settings and preserves the draft on rejection. Cart and checkout read the public projection for price previews, available methods and ordering pauses. The existing backend still decides whether to accept placement and determines actual totals.
+- Files changed in `Publish and consume effective store settings`: `src/components/shared/AuthProvider.tsx`, `src/hooks/use-storefront-settings.ts`, `src/lib/pricing.ts`, and `src/routes/{_shop.cart,_shop.checkout,admin.store,admin.payments}.tsx`.
+- Isolated Chromium verified rejected publish, revision payloads, successful publish, effective charges after refresh in a separate browser session, method availability, and checkout blocking when online ordering is paused. Merchant details, live hours enforcement, shared branding and hosted settings remain outside the verified contract.

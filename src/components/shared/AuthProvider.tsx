@@ -7,6 +7,7 @@ const publicQueryKeys = new Set([
   "categories",
   "add_ons",
   "offers",
+  "storefront-settings",
 ]);
 
 function isPublicQuery([scope, projection]: QueryKey) {

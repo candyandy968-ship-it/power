@@ -22,7 +22,11 @@ import {
 } from "@/components/ui/form";
 import { cartSubtotal, useCart } from "@/store/cart";
 import { formatPKR } from "@/lib/format";
-import { TAX_RATE, computeTotals, hasConfirmedPlacement } from "@/lib/pricing";
+import {
+  computeTotals,
+  formatTaxRate,
+  hasConfirmedPlacement,
+} from "@/lib/pricing";
 import { storeInfo } from "@/lib/store-config";
 import {
   cartToOrderLines,
@@ -32,6 +36,8 @@ import {
   type PlaceOrderInput,
 } from "@/lib/api";
 import { fetchMyProfile } from "@/lib/auth-api";
+import { useStorefrontSettings } from "@/hooks/use-storefront-settings";
+import type { StorefrontSettings } from "@/lib/settings-api";
 import { useOrderAttempt } from "@/hooks/use-order-attempt";
 import { useAuth } from "@/store/auth";
 
@@ -96,8 +102,13 @@ function CheckoutPage() {
   const userId = useAuth((s) => s.userId);
   const authLoading = useAuth((s) => s.isLoading);
   const profileUnavailable = useAuth((s) => s.profileUnavailable);
+  const {
+    data: settings,
+    isError: settingsUnavailable,
+    refetch,
+  } = useStorefrontSettings();
 
-  if (authLoading)
+  if (authLoading || (!settings && !settingsUnavailable))
     return (
       <p className="p-6 text-center" role="status">
         Loading checkout…
@@ -120,10 +131,39 @@ function CheckoutPage() {
     );
   }
 
-  return <CheckoutFormPage key={userId ?? "guest"} userId={userId} />;
+  if (!settings) {
+    return (
+      <div className="p-6 text-center">
+        <p role="alert">Checkout settings are unavailable.</p>
+        <Button className="mt-4" variant="outline" onClick={() => refetch()}>
+          Retry
+        </Button>
+      </div>
+    );
+  }
+
+  return (
+    <CheckoutFormPage
+      key={userId ?? "guest"}
+      userId={userId}
+      settings={settings}
+      settingsUnavailable={settingsUnavailable}
+      retrySettings={() => refetch()}
+    />
+  );
 }
 
-function CheckoutFormPage({ userId }: { userId: string | null }) {
+function CheckoutFormPage({
+  userId,
+  settings,
+  settingsUnavailable,
+  retrySettings,
+}: {
+  userId: string | null;
+  settings: StorefrontSettings;
+  settingsUnavailable: boolean;
+  retrySettings: () => void;
+}) {
   const lines = useCart((s) => s.lines);
   const promo = useCart((s) => s.promo);
   const clear = useCart((s) => s.clear);
@@ -151,7 +191,7 @@ function CheckoutFormPage({ userId }: { userId: string | null }) {
       addressId: "new",
       newAddress: "",
       notes: "",
-      payment: "cod",
+      payment: settings.online_methods[0] ?? "cod",
       transactionId: "",
     },
   });
@@ -177,12 +217,25 @@ function CheckoutFormPage({ userId }: { userId: string | null }) {
   }, [addresses, form]);
 
   const payment = form.watch("payment");
+  const canOrder =
+    settings.online_open &&
+    settings.online_methods.length > 0 &&
+    !settingsUnavailable;
+  useEffect(() => {
+    const first = settings.online_methods[0];
+    if (first && !settings.online_methods.includes(form.getValues("payment"))) {
+      form.setValue("payment", first);
+      form.setValue("transactionId", "");
+    }
+  }, [settings.online_methods, form]);
   const addressId = form.watch("addressId");
 
   // Preview only. The database recalculates everything when the order is placed.
   const { subtotal, discount, tax, deliveryFee, total } = computeTotals(
     cartSubtotal(lines),
     promo,
+    "online",
+    { deliveryFee: settings.delivery_fee, taxRate: settings.tax_rate },
   );
 
   const [submitting, setSubmitting] = useState(false);
@@ -190,7 +243,13 @@ function CheckoutFormPage({ userId }: { userId: string | null }) {
   const { getRetryKey } = useOrderAttempt();
 
   async function onSubmit(values: CheckoutForm) {
-    if (submitLock.current || lines.length === 0) return;
+    if (submitLock.current || lines.length === 0 || !canOrder) return;
+    if (!settings.online_methods.includes(values.payment)) {
+      form.setError("payment", {
+        message: "Choose an available payment method.",
+      });
+      return;
+    }
     const address =
       values.addressId === "new"
         ? (values.newAddress ?? "")
@@ -279,6 +338,28 @@ function CheckoutFormPage({ userId }: { userId: string | null }) {
         Checkout
       </h1>
 
+      {!canOrder && (
+        <div
+          className="mt-4 rounded-xl border border-border bg-card p-3"
+          role="status"
+        >
+          {settingsUnavailable
+            ? "Checkout settings are unavailable."
+            : !settings.online_open
+              ? `Online ordering is paused. ${settings.hours_label}`
+              : "No online payment methods are available."}
+          {settingsUnavailable && (
+            <Button
+              className="ml-2"
+              size="sm"
+              variant="outline"
+              onClick={retrySettings}
+            >
+              Retry
+            </Button>
+          )}
+        </div>
+      )}
       <Form {...form}>
         <form
           onSubmit={form.handleSubmit(onSubmit)}
@@ -464,63 +545,75 @@ function CheckoutFormPage({ userId }: { userId: string | null }) {
                             label: "JazzCash",
                             icon: Smartphone,
                           },
-                        ].map((m) => (
-                          <Label
-                            key={m.id}
-                            htmlFor={m.id}
-                            className="flex min-w-0 items-center gap-3 rounded-xl border border-border/70 bg-background px-3 py-2.5 has-[[data-state=checked]]:border-primary"
-                          >
-                            <RadioGroupItem value={m.id} id={m.id} />
-                            <m.icon className="size-4 shrink-0 text-primary" />
-                            <span className="text-sm font-semibold">
-                              {m.label}
-                            </span>
-                          </Label>
-                        ))}
+                        ]
+                          .filter((method) =>
+                            settings.online_methods.some(
+                              (available) => available === method.id,
+                            ),
+                          )
+                          .map((m) => (
+                            <Label
+                              key={m.id}
+                              htmlFor={m.id}
+                              className="flex min-w-0 items-center gap-3 rounded-xl border border-border/70 bg-background px-3 py-2.5 has-[[data-state=checked]]:border-primary"
+                            >
+                              <RadioGroupItem value={m.id} id={m.id} />
+                              <m.icon className="size-4 shrink-0 text-primary" />
+                              <span className="text-sm font-semibold">
+                                {m.label}
+                              </span>
+                            </Label>
+                          ))}
                       </RadioGroup>
                     </FormControl>
+                    <FormMessage />
                   </FormItem>
                 )}
               />
 
               <AnimatePresence>
-                {payment !== "cod" && (
-                  <motion.div
-                    initial={{ opacity: 0, height: 0 }}
-                    animate={{ opacity: 1, height: "auto" }}
-                    exit={{ opacity: 0, height: 0 }}
-                    className="overflow-hidden"
-                  >
-                    <div className="mt-4 rounded-2xl bg-primary-soft p-4">
-                      <p className="text-sm font-bold text-primary">
-                        Send payment to{" "}
-                        {payment === "easypaisa" ? "EasyPaisa" : "JazzCash"}
-                      </p>
-                      <p className="mt-1 font-display text-lg font-bold">
-                        {payment === "easypaisa"
-                          ? storeInfo.merchantEasypaisa
-                          : storeInfo.merchantJazzcash}
-                      </p>
-                      <p className="mt-2 text-xs text-muted-foreground">
-                        Send the payment manually and enter the transaction ID
-                        for the store to review.
-                      </p>
-                    </div>
-                    <FormField
-                      control={form.control}
-                      name="transactionId"
-                      render={({ field }) => (
-                        <FormItem className="mt-4">
-                          <FormLabel>Transaction ID</FormLabel>
-                          <FormControl>
-                            <Input placeholder="e.g. TXN123456789" {...field} />
-                          </FormControl>
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-                  </motion.div>
-                )}
+                {canOrder &&
+                  settings.online_methods.includes(payment) &&
+                  payment !== "cod" && (
+                    <motion.div
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: "auto" }}
+                      exit={{ opacity: 0, height: 0 }}
+                      className="overflow-hidden"
+                    >
+                      <div className="mt-4 rounded-2xl bg-primary-soft p-4">
+                        <p className="text-sm font-bold text-primary">
+                          Send payment to{" "}
+                          {payment === "easypaisa" ? "EasyPaisa" : "JazzCash"}
+                        </p>
+                        <p className="mt-1 font-display text-lg font-bold">
+                          {payment === "easypaisa"
+                            ? storeInfo.merchantEasypaisa
+                            : storeInfo.merchantJazzcash}
+                        </p>
+                        <p className="mt-2 text-xs text-muted-foreground">
+                          Send the payment manually and enter the transaction ID
+                          for the store to review.
+                        </p>
+                      </div>
+                      <FormField
+                        control={form.control}
+                        name="transactionId"
+                        render={({ field }) => (
+                          <FormItem className="mt-4">
+                            <FormLabel>Transaction ID</FormLabel>
+                            <FormControl>
+                              <Input
+                                placeholder="e.g. TXN123456789"
+                                {...field}
+                              />
+                            </FormControl>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                    </motion.div>
+                  )}
               </AnimatePresence>
             </section>
           </div>
@@ -563,7 +656,7 @@ function CheckoutFormPage({ userId }: { userId: string | null }) {
                 </div>
                 <div className="flex justify-between">
                   <dt className="text-muted-foreground">
-                    Tax ({Math.round(TAX_RATE * 100)}%)
+                    Tax ({formatTaxRate(settings.tax_rate)})
                   </dt>
                   <dd className="font-semibold">{formatPKR(tax)}</dd>
                 </div>
@@ -580,7 +673,11 @@ function CheckoutFormPage({ userId }: { userId: string | null }) {
               size="lg"
               variant="hero"
               className="w-full min-h-12"
-              disabled={submitting}
+              disabled={
+                submitting ||
+                !canOrder ||
+                !settings.online_methods.includes(payment)
+              }
             >
               {submitting ? "Placing Order…" : "Place Order"}
             </Button>

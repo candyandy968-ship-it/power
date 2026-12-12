@@ -1,6 +1,7 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, Link } from "@tanstack/react-router";
 import { AdminPage } from "@/components/admin/AdminShell";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 export const Route = createFileRoute("/admin/payments")({
@@ -20,10 +21,13 @@ function PaymentsPage() {
       subtitle="Payment methods shown in checkout and POS."
     >
       <Alert>
-        <AlertTitle>Shared payment settings are unavailable</AlertTitle>
+        <AlertTitle>Payment methods are managed in Store Settings</AlertTitle>
         <AlertDescription>
-          Editing payment options, merchant details and checkout instructions
-          requires a connected settings service.
+          Store Settings lets you enable or pause individual methods. Merchant
+          details and payment-provider connections are unavailable here.
+          <Button asChild className="mt-3" variant="outline">
+            <Link to="/admin/store">Open Store Settings</Link>
+          </Button>
         </AlertDescription>
       </Alert>
 
