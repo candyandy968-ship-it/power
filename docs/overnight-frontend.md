@@ -80,10 +80,21 @@ The root app on `overnight/frontend` started from `e9faf0c`. The nested `theapp/
 
 ## FE-09 — Install prompt eligibility
 
-- The prompt in `src/components/customer/InstallPrompt.tsx` appears only after a native install event, respects dismissal and disappears after app installation. It presents itself as a dismissible section and stops promising unsupported app behavior.
+- In `36d2513`, the prompt in `src/components/customer/InstallPrompt.tsx` appears only after a native install event, respects dismissal and disappears after app installation. It presents itself as a dismissible section and stops promising unsupported app behavior.
 - Changed-file ESLint and `git diff --check` passed. Mobile Chromium verified no timer prompt, a synthetic native event, dismissal suppression and invoking the browser prompt. Manifest, service worker, split-origin and offline policy are deferred.
 
-## Remaining dependencies
+## FE-06 — Dashboard and Analytics read states
+
+- The Dashboard uses Karachi midnight for recent order totals, hides shortcuts outside the current role and device visibility, and skips restricted analytics reads. Dashboard and Analytics distinguish outages from valid empty results.
+- Files changed in `43cba51` (`Show reporting outages and respect dashboard permissions`): `src/routes/admin.{index,analytics}.tsx`. Desktop Chromium verified a manager made no restricted analytics requests, the date boundary used Karachi time, and failed reads could be retried. Changed-file ESLint and `git diff --check` passed.
+
+## Review and quality gates
+
+- Standalone changes are in [draft PR #4](https://github.com/candyandy968-ship-it/power/pull/4) against `main`. Backend-dependent consumers including Kitchen, shared settings and recovery are in [draft PR #5](https://github.com/candyandy968-ship-it/power/pull/5), stacked on the backend branch.
+- On Node 24.22.3 and npm 11.19.1, the standalone build passed. The repository-wide ESLint baseline decreased from 4,164 errors and 16 warnings to 3,199 errors and 15 warnings. TypeScript decreased from ten diagnostics to five, all in `api.ts`, `supabaseClient.ts`, or the root route error boundary. QA-01 and backend own those baseline files.
+- Browser fixtures used the existing development server and the installed headless Chromium. Browser and HTTP checks were isolated from the configured backend. QA-owned test and build tooling was left with QA-01.
+
+## Remaining dependencies on the standalone branch
 
 - FE-01 sign-off needs an approved BE-02 role matrix, backend access and audit verification, and QA-02 actor/cache coverage.
 - FE-08 needs approved operations requirements and BE-09 contracts for Kitchen and Inventory, plus agreed scope and shared settings for general Settings. The repository has no approved stock model or kitchen queue/transition contract. Store Settings is a separate existing route.
