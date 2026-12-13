@@ -10,9 +10,9 @@ import { trackOrder } from "@/lib/api";
 type ReceiptSearch = { orderId?: string };
 
 export const Route = createFileRoute("/_shop/receipt")({
-  validateSearch: (search: Record<string, unknown>): ReceiptSearch => ({
-    orderId: typeof search["orderId"] === "string" ? search["orderId"] : undefined,
-  }),
+  validateSearch: (search: Record<string, unknown>): ReceiptSearch => (
+    typeof search["orderId"] === "string" ? { orderId: search["orderId"] } : {}
+  ),
   head: () => ({
     meta: [
       { title: "Receipt — PINDI CRUST" },
@@ -75,10 +75,10 @@ function ReceiptPage() {
         placedAt: new Date(order.placedAtIso).toLocaleString("en-PK", { dateStyle: "medium", timeStyle: "short" }),
         address: order.address,
         type: order.source === "pos" ? "pickup" : "delivery",
-        subtotal: order.subtotal,
-        discount: order.discount,
-        deliveryFee: order.deliveryFee,
-        tax: order.tax,
+        ...(order.subtotal !== undefined && { subtotal: order.subtotal }),
+        ...(order.discount !== undefined && { discount: order.discount }),
+        ...(order.deliveryFee !== undefined && { deliveryFee: order.deliveryFee }),
+        ...(order.tax !== undefined && { tax: order.tax }),
       }}
     />
   );

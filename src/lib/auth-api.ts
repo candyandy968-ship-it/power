@@ -19,13 +19,13 @@ export type Profile = {
   role: ProfileRole;
 };
 
-function mapProfile(row: any): Profile {
+function mapProfile(row: Profile): Profile {
   return {
     id: row.id,
     email: row.email,
     name: row.name,
     phone: row.phone,
-    role: row.role as ProfileRole,
+    role: row.role,
   };
 }
 

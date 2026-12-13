@@ -38,9 +38,9 @@ const finished: OrderStatus[] = ["delivered", "cancelled"];
 type TrackSearch = { orderId?: string };
 
 export const Route = createFileRoute("/_shop/track")({
-  validateSearch: (search: Record<string, unknown>): TrackSearch => ({
-    orderId: typeof search["orderId"] === "string" ? search["orderId"] : undefined,
-  }),
+  validateSearch: (search: Record<string, unknown>): TrackSearch => (
+    typeof search["orderId"] === "string" ? { orderId: search["orderId"] } : {}
+  ),
   head: () => ({
     meta: [
       { title: "Track Your Order — PINDI CRUST" },

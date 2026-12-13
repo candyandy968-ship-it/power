@@ -115,35 +115,35 @@ async function buildReportData(
       const rows = await fetchReportOrders(days);
       return {
         headers: ["Order ID", "Date", "Status", "Total", "Payment"],
-        rows: rows.map((r: any) => [r.order_id, new Date(r.created_at).toLocaleString(), r.status, r.total, r.payment_method]),
+        rows: rows.map((r) => [r.order_id, new Date(r.created_at).toLocaleString(), r.status, r.total, r.payment_method]),
       };
     }
     case "items": {
       const rows = await fetchReportItems(days);
       return {
         headers: ["Product", "Qty Sold", "Revenue"],
-        rows: rows.map((r: any) => [r.product_name, r.quantity_sold, r.revenue]),
+        rows: rows.map((r) => [r.product_name, r.quantity_sold, r.revenue]),
       };
     }
     case "customers": {
       const rows = await fetchCustomers();
       return {
         headers: ["Name", "Email", "Orders", "Spend", "Tier"],
-        rows: rows.map((r: any) => [r.name, r.email, r.orders, r.spent, r.tier]),
+        rows: rows.map((r) => [r.name, r.email, r.orders, r.spent, r.tier]),
       };
     }
     case "payments": {
       const rows = await fetchReportPayments(days);
       return {
         headers: ["Method", "Orders", "Total"],
-        rows: rows.map((r: any) => [r.payment_method, r.orders, r.total]),
+        rows: rows.map((r) => [r.payment_method, r.orders, r.total]),
       };
     }
     case "taxes": {
       const rows = await fetchReportTaxes(days);
       return {
         headers: ["Day", "Tax Collected", "Taxable Revenue"],
-        rows: rows.map((r: any) => [r.day, r.tax_collected, r.taxable_revenue]),
+        rows: rows.map((r) => [r.day, r.tax_collected, r.taxable_revenue]),
       };
     }
   }

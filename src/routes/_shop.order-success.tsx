@@ -69,7 +69,7 @@ function OrderSuccessPage() {
 
       <div className="mt-8 grid w-full gap-3 sm:grid-cols-2">
         <Button asChild size="lg" variant="hero">
-          <Link to="/track" search={{ orderId }}>
+          <Link to="/track" search={orderId === undefined ? {} : { orderId }}>
             <Truck /> Track Order
           </Link>
         </Button>
