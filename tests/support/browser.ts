@@ -1,4 +1,8 @@
-import { test as base, type Route } from "@playwright/test";
+import {
+  test as base,
+  type BrowserContext,
+  type Route,
+} from "@playwright/test";
 
 export const fixtureProduct = {
   id: "c0000000-0000-4000-8000-000000000001",
@@ -37,32 +41,39 @@ export const session = {
 type Handler = { status?: number; json: unknown };
 type Backend = Map<string, Handler | ((route: Route) => Handler)>;
 
+export async function installBrowserFixture(
+  context: BrowserContext,
+  handlers: Backend,
+) {
+  await context.route("**/*", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.origin === "http://127.0.0.1:4173") return route.continue();
+    if (url.origin !== "http://127.0.0.1:54329") return route.abort();
+    const method = route.request().method();
+    const handler = handlers.get(`${method} ${url.pathname}`);
+    if (!handler && (method !== "GET" || url.pathname.startsWith("/auth/"))) {
+      return route.fulfill({
+        status: 501,
+        json: { message: "Unexpected request in the browser fixture" },
+      });
+    }
+    const result = typeof handler === "function" ? handler(route) : handler;
+    return route.fulfill({
+      status: result?.status ?? 200,
+      json: result ? result.json : [],
+      headers: { "access-control-allow-origin": "*" },
+    });
+  });
+  await context.routeWebSocket(/.*/, (socket) => socket.close());
+}
+
 export const test = base.extend<{ backend: Backend }>({
   backend: async ({ context }, runTest) => {
     const handlers: Backend = new Map([
       ["GET /rest/v1/products", { json: [fixtureProduct] }],
       ["GET /rest/v1/storefront_settings", { json: storefront }],
     ]);
-    await context.route("**/*", async (route) => {
-      const url = new URL(route.request().url());
-      if (url.origin === "http://127.0.0.1:4173") return route.continue();
-      if (url.origin !== "http://127.0.0.1:54329") return route.abort();
-      const method = route.request().method();
-      const handler = handlers.get(`${method} ${url.pathname}`);
-      if (!handler && (method !== "GET" || url.pathname.startsWith("/auth/"))) {
-        return route.fulfill({
-          status: 501,
-          json: { message: "Unexpected request in the browser fixture" },
-        });
-      }
-      const result = typeof handler === "function" ? handler(route) : handler;
-      return route.fulfill({
-        status: result?.status ?? 200,
-        json: result ? result.json : [],
-        headers: { "access-control-allow-origin": "*" },
-      });
-    });
-    await context.routeWebSocket(/.*/, (socket) => socket.close());
+    await installBrowserFixture(context, handlers);
     await runTest(handlers);
   },
 });

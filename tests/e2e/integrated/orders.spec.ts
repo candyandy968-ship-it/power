@@ -4,9 +4,9 @@ const placed = {
   order_number: "PC-QA-001",
   subtotal: 800,
   discount: 0,
-  delivery_fee: 149,
-  tax: 40,
-  total: 989,
+  delivery_fee: 225,
+  tax: 45,
+  total: 1070,
 };
 
 test("checkout retries a lost response with the original key and keeps the cart until confirmation", async ({
@@ -47,6 +47,7 @@ test("checkout retries a lost response with the original key and keeps the cart 
   await expect(page.getByLabel("Full Name")).toHaveValue("QA Customer");
   await place.click();
   await expect(page).toHaveURL(/\/order-success/);
+  await expect(page.getByText(/1,070/, { exact: false })).toBeVisible();
   await expect(
     page.getByText(placed.order_number, { exact: true }).first(),
   ).toBeVisible();
