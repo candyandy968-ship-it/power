@@ -211,8 +211,9 @@ function mapProduct(
 export async function fetchProducts(): Promise<Product[]> {
   const { data, error } = await supabase
     .from("products")
-    .select("*, categories(slug)")
-    .eq("is_available", true);
+    .select("*, categories!inner(slug)")
+    .eq("is_available", true)
+    .eq("categories.is_visible", true);
   if (error) throw error;
   return (data ?? []).map(mapProduct);
 }
@@ -232,9 +233,10 @@ export async function fetchProductBySlug(
 ): Promise<Product | null> {
   const { data, error } = await supabase
     .from("products")
-    .select("*, categories(slug)")
+    .select("*, categories!inner(slug)")
     .eq("slug", slug)
     .eq("is_available", true)
+    .eq("categories.is_visible", true)
     .maybeSingle();
   if (error) throw error;
   return data ? mapProduct(data) : null;
