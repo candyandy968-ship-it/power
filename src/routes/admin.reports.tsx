@@ -1,10 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
   CreditCard,
-  Download,
   FileSpreadsheet,
   FileText,
   ClipboardList,
@@ -19,10 +18,13 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/store/auth";
 import {
-  daysForReportRange,
+  downloadReportCsv,
+  printReport,
+  type ReportTable,
+  type ReportCell,
+} from "@/lib/report-export";
+import {
   fetchReportHistory,
-  createReportRow,
-  markReportReady,
   fetchReportOrders,
   fetchReportItems,
   fetchReportPayments,
@@ -37,11 +39,15 @@ export const Route = createFileRoute("/admin/reports")({
       { title: "Reports — PINDI CRUST Admin" },
       {
         name: "description",
-        content: "Generate sales, orders, items, customer, payment and tax reports for PINDI CRUST.",
+        content:
+          "Generate sales, orders, items, customer, payment and tax reports for PINDI CRUST.",
       },
       { name: "robots", content: "noindex" },
       { property: "og:title", content: "Reports — PINDI CRUST Admin" },
-      { property: "og:description", content: "Exportable business reports for the PINDI CRUST team." },
+      {
+        property: "og:description",
+        content: "Exportable business reports for the PINDI CRUST team.",
+      },
     ],
   }),
   component: ReportsPage,
@@ -56,322 +62,401 @@ const reportTypes = [
   { id: "taxes", label: "Taxes", icon: Percent },
 ] as const;
 
-const formats = [
-  { id: "pdf", label: "PDF", icon: FileText },
-  { id: "csv", label: "CSV", icon: FileSpreadsheet },
-  { id: "xlsx", label: "XLSX", icon: FileSpreadsheet },
+const ranges = [
+  { days: 7, label: "7 days" },
+  { days: 30, label: "30 days" },
 ] as const;
-
-const ranges = ["7 Days", "30 Days", "This Quarter", "Custom"];
-
 type ReportType = (typeof reportTypes)[number]["id"];
-type ReportFormat = (typeof formats)[number]["id"];
-
-function toCsv(headers: string[], rows: (string | number)[][]) {
-  const esc = (v: string | number) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  return [headers.map(esc).join(","), ...rows.map((r) => r.map(esc).join(","))].join("\n");
-}
-
-function downloadBlob(content: string, filename: string, mime: string) {
-  const blob = new Blob([content], { type: mime });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
-function openPrintablePdf(title: string, headers: string[], rows: (string | number)[][]) {
-  const w = window.open("", "_blank");
-  if (!w) return;
-  const tableRows = rows
-    .map((r) => `<tr>${r.map((c) => `<td style="padding:6px 10px;border-bottom:1px solid #ddd">${c}</td>`).join("")}</tr>`)
-    .join("");
-  w.document.write(`
-    <html><head><title>${title}</title></head>
-    <body style="font-family:sans-serif;padding:24px">
-      <h2>${title}</h2>
-      <table style="border-collapse:collapse;width:100%">
-        <thead><tr>${headers.map((h) => `<th style="text-align:left;padding:6px 10px;border-bottom:2px solid #333">${h}</th>`).join("")}</tr></thead>
-        <tbody>${tableRows}</tbody>
-      </table>
-      <script>window.print()</script>
-    </body></html>
-  `);
-  w.document.close();
-}
+type ReportDays = (typeof ranges)[number]["days"];
 
 async function buildReportData(
   type: ReportType,
   days: number,
-): Promise<{ headers: string[]; rows: (string | number)[][] }> {
+): Promise<ReportTable> {
   switch (type) {
     case "sales": {
       const rows = await fetchRevenueTrend(days);
-      return { headers: ["Day", "Revenue", "Orders"], rows: rows.map((r) => [r.day, r.revenue, r.orders]) };
+      return {
+        headers: ["Day", "Revenue", "Orders"],
+        rows: rows.map((r) => [r.day, r.revenue, r.orders]),
+      };
     }
     case "orders": {
       const rows = await fetchReportOrders(days);
       return {
         headers: ["Order ID", "Date", "Status", "Total", "Payment"],
-        rows: rows.map((r: any) => [r.order_id, new Date(r.created_at).toLocaleString(), r.status, r.total, r.payment_method]),
+        rows: rows.map(
+          (r: {
+            order_id: ReportCell;
+            created_at: string;
+            status: ReportCell;
+            total: ReportCell;
+            payment_method: ReportCell;
+          }) => [
+            r.order_id,
+            new Date(r.created_at).toLocaleString("en-PK", {
+              timeZone: "Asia/Karachi",
+            }),
+            r.status,
+            r.total,
+            r.payment_method,
+          ],
+        ),
       };
     }
     case "items": {
       const rows = await fetchReportItems(days);
       return {
         headers: ["Product", "Qty Sold", "Revenue"],
-        rows: rows.map((r: any) => [r.product_name, r.quantity_sold, r.revenue]),
+        rows: rows.map(
+          (r: {
+            product_name: ReportCell;
+            quantity_sold: ReportCell;
+            revenue: ReportCell;
+          }) => [r.product_name, r.quantity_sold, r.revenue],
+        ),
       };
     }
     case "customers": {
       const rows = await fetchCustomers();
       return {
         headers: ["Name", "Email", "Orders", "Spend", "Tier"],
-        rows: rows.map((r: any) => [r.name, r.email, r.orders, r.spent, r.tier]),
+        rows: rows.map((r) => [r.name, r.email, r.orders, r.spent, r.tier]),
       };
     }
     case "payments": {
       const rows = await fetchReportPayments(days);
       return {
         headers: ["Method", "Orders", "Total"],
-        rows: rows.map((r: any) => [r.payment_method, r.orders, r.total]),
+        rows: rows.map(
+          (r: {
+            payment_method: ReportCell;
+            orders: ReportCell;
+            total: ReportCell;
+          }) => [r.payment_method, r.orders, r.total],
+        ),
       };
     }
     case "taxes": {
       const rows = await fetchReportTaxes(days);
       return {
         headers: ["Day", "Tax Collected", "Taxable Revenue"],
-        rows: rows.map((r: any) => [r.day, r.tax_collected, r.taxable_revenue]),
+        rows: rows.map(
+          (r: {
+            day: ReportCell;
+            tax_collected: ReportCell;
+            taxable_revenue: ReportCell;
+          }) => [r.day, r.tax_collected, r.taxable_revenue],
+        ),
       };
     }
   }
 }
 
 function ReportsPage() {
+  const userId = useAuth((state) => state.userId);
+  const role = useAuth((state) => state.role);
   const [type, setType] = useState<ReportType>("sales");
-  const [format, setFormat] = useState<ReportFormat>("pdf");
-  const [range, setRange] = useState<string>(ranges[0] ?? "7 Days");
-  const queryClient = useQueryClient();
-  const { name, email } = useAuth();
-
-  const { data: reports = [] } = useQuery({
-    queryKey: ["reports-history"],
+  const [days, setDays] = useState<ReportDays>(7);
+  const [loading, setLoading] = useState(false);
+  const [report, setReport] = useState<{
+    table: ReportTable;
+    title: string;
+    filename: string;
+  }>();
+  const pending = useRef(false);
+  const {
+    data: history = [],
+    isError,
+    isLoading,
+    refetch,
+  } = useQuery({
+    queryKey: ["reports-history", userId, role],
     queryFn: fetchReportHistory,
   });
+  const isCurrentSession = () => {
+    const actor = useAuth.getState();
+    return actor.userId === userId && actor.role === role;
+  };
 
-  const generate = async () => {
-    const id = `RPT-${Math.floor(1000 + Math.random() * 9000)}`;
-    const days = daysForReportRange(range);
-    const label = reportTypes.find((r) => r.id === type)?.label ?? "Sales";
-
+  async function loadReport() {
+    if (pending.current || !isCurrentSession()) return;
+    pending.current = true;
+    setLoading(true);
+    setReport(undefined);
     try {
-      await createReportRow({
-        id,
-        type: label,
-        format: format.toUpperCase(),
-        range,
-        created_by_name: name ?? email ?? "Staff",
+      const data = await buildReportData(type, days);
+      if (!isCurrentSession()) return;
+
+      const label = reportTypes.find((item) => item.id === type)?.label ?? type;
+      const period =
+        type === "customers"
+          ? "Current customer records"
+          : `${days}-day report`;
+      const today = new Intl.DateTimeFormat("en-CA", {
+        dateStyle: "short",
+        timeZone: "Asia/Karachi",
+      }).format();
+      setReport({
+        table: data,
+        title: `${label} · ${period}`,
+        filename: `${type}-${today}.csv`,
       });
-      queryClient.invalidateQueries({ queryKey: ["reports-history"] });
-      toast.success(`Generating ${type} report (${format.toUpperCase()})…`);
-
-      const { headers, rows } = await buildReportData(type, days);
-      const title = `${label} Report — ${range}`;
-
-      if (format === "csv") {
-        downloadBlob(toCsv(headers, rows), `${id}.csv`, "text/csv;charset=utf-8;");
-      } else if (format === "xlsx") {
-        // Tab-separated .xls: opens correctly in Excel/Sheets without a spreadsheet library
-        const tsv = [headers.join("\t"), ...rows.map((r) => r.join("\t"))].join("\n");
-        downloadBlob(tsv, `${id}.xls`, "application/vnd.ms-excel");
-      } else {
-        openPrintablePdf(title, headers, rows);
-      }
-
-      await markReportReady(id);
-      queryClient.invalidateQueries({ queryKey: ["reports-history"] });
-      toast.success(`${id} is ready`);
-    } catch (err) {
-      console.error(err);
-      toast.error("Could not generate report");
-    }
-  };
-
-  const redownload = async (r: (typeof reports)[number]) => {
-    const reportType = reportTypes.find((t) => t.label === r.type)?.id ?? "sales";
-    const days = daysForReportRange(r.range);
-    try {
-      const { headers, rows } = await buildReportData(reportType, days);
-      if (r.format === "CSV") downloadBlob(toCsv(headers, rows), `${r.id}.csv`, "text/csv;charset=utf-8;");
-      else if (r.format === "XLSX") {
-        const tsv = [headers.join("\t"), ...rows.map((row) => row.join("\t"))].join("\n");
-        downloadBlob(tsv, `${r.id}.xls`, "application/vnd.ms-excel");
-      } else openPrintablePdf(`${r.type} Report — ${r.range}`, headers, rows);
-      toast.success(`Downloading ${r.id}`);
     } catch {
-      toast.error("Could not rebuild report data");
+      if (isCurrentSession())
+        toast.error("Couldn’t load this report. Try again.");
+    } finally {
+      pending.current = false;
+      setLoading(false);
     }
-  };
+  }
+
+  function exportReport(format: "csv" | "print") {
+    if (!report || !isCurrentSession()) return;
+
+    try {
+      if (format === "csv") downloadReportCsv(report.table, report.filename);
+      else printReport(report.title, report.table);
+    } catch (error) {
+      toast.error(
+        format === "print" &&
+          error instanceof Error &&
+          error.message.includes("blocked")
+          ? "The browser blocked the print window. Allow pop-ups and try again."
+          : "Couldn’t open the export. Try again.",
+      );
+    }
+  }
 
   return (
-    <AdminPage title="Reports" subtitle="Generate and export business reports on demand.">
+    <AdminPage
+      title="Reports"
+      subtitle="Load current report data and export as CSV or print."
+    >
       <div className="rounded-2xl border border-border bg-card p-4 shadow-soft sm:p-5">
         <h2 className="font-display text-lg font-bold">Report type</h2>
         <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
-          {reportTypes.map((r) => (
+          {reportTypes.map((item) => (
             <button
-              key={r.id}
-              onClick={() => setType(r.id)}
+              key={item.id}
+              type="button"
+              disabled={loading}
+              aria-pressed={type === item.id}
+              onClick={() => {
+                setType(item.id);
+                setReport(undefined);
+              }}
               className={cn(
                 "flex min-w-0 flex-col items-center gap-1.5 rounded-xl border p-3 text-center transition-colors",
-                type === r.id
+                type === item.id
                   ? "border-transparent bg-primary text-primary-foreground"
                   : "border-border bg-card text-muted-foreground hover:text-foreground",
               )}
             >
-              <r.icon className="size-5" />
-              <span className="truncate text-xs font-bold">{r.label}</span>
+              <item.icon className="size-5" />
+              <span className="text-xs font-bold">{item.label}</span>
             </button>
           ))}
         </div>
 
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          <span className="text-xs font-bold text-muted-foreground uppercase">Range</span>
-          {ranges.map((r) => (
-            <button
-              key={r}
-              onClick={() => setRange(r)}
-              className={cn(
-                "shrink-0 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors",
-                range === r
-                  ? "border-transparent bg-primary text-primary-foreground"
-                  : "border-border bg-card text-muted-foreground",
-              )}
-            >
-              {r}
-            </button>
-          ))}
-        </div>
-
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          <span className="text-xs font-bold text-muted-foreground uppercase">Format</span>
-          {formats.map((f) => (
-            <button
-              key={f.id}
-              onClick={() => setFormat(f.id)}
-              className={cn(
-                "flex shrink-0 items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors",
-                format === f.id
-                  ? "border-transparent bg-primary text-primary-foreground"
-                  : "border-border bg-card text-muted-foreground",
-              )}
-            >
-              <f.icon className="size-3.5" />
-              {f.label}
-            </button>
-          ))}
-        </div>
-
-        <Button variant="hero" className="mt-4 w-full sm:w-auto" onClick={generate}>
-          Generate report
+        {type === "customers" ? (
+          <p className="mt-4 text-sm text-muted-foreground">
+            This report uses current customer records.
+          </p>
+        ) : (
+          <div className="mt-4 flex flex-wrap items-center gap-2">
+            <span className="text-xs font-bold text-muted-foreground uppercase">
+              Range
+            </span>
+            {ranges.map((range) => (
+              <Button
+                key={range.days}
+                size="sm"
+                disabled={loading}
+                aria-pressed={days === range.days}
+                variant={days === range.days ? "default" : "outline"}
+                onClick={() => {
+                  setDays(range.days);
+                  setReport(undefined);
+                }}
+              >
+                {range.label}
+              </Button>
+            ))}
+          </div>
+        )}
+        <Button
+          variant="hero"
+          className="mt-4 w-full sm:w-auto"
+          disabled={loading}
+          onClick={loadReport}
+        >
+          {loading ? "Loading report…" : "Load report"}
         </Button>
       </div>
 
-      <div className="mt-4 rounded-2xl border border-border bg-card p-4 shadow-soft sm:p-5">
-        <h2 className="font-display text-lg font-bold">Generated reports</h2>
+      {report && (
+        <section className="mt-4 rounded-2xl border border-border bg-card p-4 shadow-soft sm:p-5">
+          <h2 className="font-display text-lg font-bold">{report.title}</h2>
+          <p className="mt-1 text-sm text-muted-foreground" role="status">
+            {report.table.rows.length
+              ? `${report.table.rows.length.toLocaleString()} rows returned.`
+              : "The report contains no rows for this selection."}
+          </p>
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Button variant="outline" onClick={() => exportReport("csv")}>
+              <FileSpreadsheet /> Download CSV
+            </Button>
+            <Button variant="outline" onClick={() => exportReport("print")}>
+              <FileText /> Print or save as PDF
+            </Button>
+          </div>
+        </section>
+      )}
+
+      <section className="mt-4 rounded-2xl border border-border bg-card p-4 shadow-soft sm:p-5">
+        <h2 className="font-display text-lg font-bold">Report history</h2>
+        <p className="mt-1 text-sm text-muted-foreground">
+          Previous records are listed for reference. Saved report files are
+          unavailable.
+        </p>
+        {isLoading ? (
+          <p className="mt-4 text-sm text-muted-foreground" role="status">
+            Loading report history…
+          </p>
+        ) : isError ? (
+          <div className="mt-4">
+            <p className="text-sm text-destructive" role="alert">
+              Report history is unavailable.
+            </p>
+            <Button
+              className="mt-2"
+              variant="outline"
+              onClick={() => refetch()}
+            >
+              Retry history
+            </Button>
+          </div>
+        ) : history.length === 0 ? (
+          <p className="mt-4 text-sm text-muted-foreground">
+            No previous report records.
+          </p>
+        ) : (
+          <div className="mt-3 overflow-x-auto">
+            <table className="w-full min-w-[540px] text-left text-sm">
+              <thead>
+                <tr className="text-xs font-bold text-muted-foreground uppercase">
+                  <th scope="col" className="pb-2 pr-3">
+                    Report
+                  </th>
+                  <th scope="col" className="pb-2 pr-3">
+                    Range label
+                  </th>
+                  <th scope="col" className="pb-2 pr-3">
+                    Recorded status
+                  </th>
+                  <th scope="col" className="pb-2">
+                    Created
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {history.map((row) => (
+                  <tr key={row.id} className="border-t border-border">
+                    <td className="py-2.5 pr-3 font-semibold">
+                      {row.id} · {row.type}
+                    </td>
+                    <td className="py-2.5 pr-3 text-muted-foreground">
+                      {row.range}
+                    </td>
+                    <td className="py-2.5 pr-3">
+                      <Badge variant="outline" className="capitalize">
+                        {row.status}
+                      </Badge>
+                    </td>
+                    <td className="py-2.5 text-muted-foreground">
+                      {new Date(row.created_at).toLocaleString("en-PK", {
+                        timeZone: "Asia/Karachi",
+                      })}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <DailyFigures days={days} />
+    </AdminPage>
+  );
+}
+
+function DailyFigures({ days }: { days: ReportDays }) {
+  const userId = useAuth((state) => state.userId);
+  const role = useAuth((state) => state.role);
+  const {
+    data: rows = [],
+    isLoading,
+    isError,
+    refetch,
+  } = useQuery({
+    queryKey: ["reports-daily-figures", userId, role, days],
+    queryFn: () => fetchRevenueTrend(days),
+  });
+
+  return (
+    <section className="mt-4 rounded-2xl border border-border bg-card p-4 shadow-soft sm:p-5">
+      <h2 className="font-display text-lg font-bold">
+        Daily figures · {days} days
+      </h2>
+      {isLoading ? (
+        <p className="mt-4 text-sm text-muted-foreground" role="status">
+          Loading daily figures…
+        </p>
+      ) : isError ? (
+        <div className="mt-4">
+          <p className="text-sm text-destructive" role="alert">
+            Daily figures are unavailable.
+          </p>
+          <Button className="mt-2" variant="outline" onClick={() => refetch()}>
+            Retry figures
+          </Button>
+        </div>
+      ) : rows.length === 0 ? (
+        <p className="mt-4 text-sm text-muted-foreground">
+          No daily figures for this period.
+        </p>
+      ) : (
         <div className="mt-3 overflow-x-auto">
-          <table className="w-full min-w-[560px] text-left text-sm">
+          <table className="w-full min-w-[420px] text-left text-sm">
             <thead>
               <tr className="text-xs font-bold text-muted-foreground uppercase">
-                <th className="pb-2 pr-3">Report</th>
-                <th className="pb-2 pr-3">Range</th>
-                <th className="pb-2 pr-3">Format</th>
-                <th className="pb-2 pr-3">Status</th>
-                <th className="pb-2 pr-3">Created</th>
-                <th className="pb-2 text-right">Action</th>
+                <th scope="col" className="pb-2 pr-3">
+                  Day
+                </th>
+                <th scope="col" className="pb-2 pr-3">
+                  Revenue
+                </th>
+                <th scope="col" className="pb-2">
+                  Orders
+                </th>
               </tr>
             </thead>
             <tbody>
-              {reports.length === 0 && (
-                <tr>
-                  <td colSpan={6} className="py-4 text-center text-muted-foreground">
-                    No reports generated yet.
-                  </td>
-                </tr>
-              )}
-              {reports.map((r) => (
-                <tr key={r.id} className="border-t border-border">
-                  <td className="py-2.5 pr-3 font-semibold">{r.id} · {r.type}</td>
-                  <td className="py-2.5 pr-3 text-muted-foreground">{r.range}</td>
-                  <td className="py-2.5 pr-3 text-muted-foreground">{r.format}</td>
+              {rows.map((day, index) => (
+                <tr key={index} className="border-t border-border">
+                  <td className="py-2.5 pr-3 font-semibold">{day.day}</td>
                   <td className="py-2.5 pr-3">
-                    <Badge variant={r.status === "ready" ? "secondary" : "outline"} className={r.status === "ready" ? "text-success" : "text-warning"}>
-                      {r.status === "ready" ? "Ready" : "Processing"}
-                    </Badge>
+                    PKR {day.revenue.toLocaleString()}
                   </td>
-                  <td className="py-2.5 pr-3 text-muted-foreground">
-                    {new Date(r.created_at).toLocaleString()}
-                  </td>
-                  <td className="py-2.5 text-right">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="gap-1.5"
-                      disabled={r.status !== "ready"}
-                      onClick={() => redownload(r)}
-                    >
-                      <Download className="size-3.5" /> Download
-                    </Button>
-                  </td>
+                  <td className="py-2.5">{day.orders}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
-      </div>
-
-      <DailyFigures range={range} />
-    </AdminPage>
-  );
-}
-
-function DailyFigures({ range }: { range: string }) {
-  const days = daysForReportRange(range);
-  const { data: rows = [], isLoading } = useQuery({
-    queryKey: ["reports-daily-figures", days],
-    queryFn: () => fetchRevenueTrend(days),
-  });
-
-  return (
-    <div className="mt-4 rounded-2xl border border-border bg-card p-4 shadow-soft sm:p-5">
-      <h2 className="font-display text-lg font-bold">Daily figures</h2>
-      <div className="mt-3 overflow-x-auto">
-        <table className="w-full min-w-[420px] text-left text-sm">
-          <thead>
-            <tr className="text-xs font-bold text-muted-foreground uppercase">
-              <th className="pb-2 pr-3">Day</th>
-              <th className="pb-2 pr-3">Revenue</th>
-              <th className="pb-2">Orders</th>
-            </tr>
-          </thead>
-          <tbody>
-            {isLoading && (
-              <tr>
-                <td colSpan={3} className="py-4 text-center text-muted-foreground">Loading…</td>
-              </tr>
-            )}
-            {rows.map((d) => (
-              <tr key={d.day} className="border-t border-border">
-                <td className="py-2.5 pr-3 font-semibold">{d.day}</td>
-                <td className="py-2.5 pr-3">PKR {d.revenue.toLocaleString()}</td>
-                <td className="py-2.5">{d.orders}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
+      )}
+    </section>
   );
 }

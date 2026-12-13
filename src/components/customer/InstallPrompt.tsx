@@ -1,78 +1,91 @@
 import { useEffect, useState } from "react";
-import { AnimatePresence, motion } from "motion/react";
 import { Download, X } from "lucide-react";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Logo } from "@/components/brand/Logo";
 
 const KEY = "pindi-install-dismissed";
+const DISMISSAL_MS = 24 * 60 * 60 * 1000;
 
-type BIPEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
+type InstallEvent = Event & { prompt: () => Promise<unknown> };
 
 export function InstallPrompt() {
-  const [open, setOpen] = useState(false);
-  const [deferred, setDeferred] = useState<BIPEvent | null>(null);
+  const [deferred, setDeferred] = useState<InstallEvent | null>(null);
 
   useEffect(() => {
-    const last = window.localStorage.getItem(KEY);
-    const shownToday = last && Date.now() - Number(last) < 24 * 60 * 60 * 1000;
-    if (shownToday) return;
+    function offerInstall(event: Event) {
+      if (!("prompt" in event) || typeof event.prompt !== "function") return;
 
-    const onBip = (e: Event) => {
-      e.preventDefault();
-      setDeferred(e as BIPEvent);
-    };
-    window.addEventListener("beforeinstallprompt", onBip);
-    const t = window.setTimeout(() => setOpen(true), 3500);
+      try {
+        const dismissedAt = Number(window.localStorage.getItem(KEY));
+        if (dismissedAt > 0 && Date.now() - dismissedAt < DISMISSAL_MS) return;
+      } catch {
+        // The native prompt is available even when preference storage is blocked.
+      }
+
+      event.preventDefault();
+      setDeferred(event as InstallEvent);
+    }
+    const clearPrompt = () => setDeferred(null);
+
+    window.addEventListener("beforeinstallprompt", offerInstall);
+    window.addEventListener("appinstalled", clearPrompt);
     return () => {
-      window.removeEventListener("beforeinstallprompt", onBip);
-      window.clearTimeout(t);
+      window.removeEventListener("beforeinstallprompt", offerInstall);
+      window.removeEventListener("appinstalled", clearPrompt);
     };
   }, []);
 
-  const dismiss = () => {
-    window.localStorage.setItem(KEY, String(Date.now()));
-    setOpen(false);
-  };
+  function dismiss() {
+    setDeferred(null);
+    try {
+      window.localStorage.setItem(KEY, String(Date.now()));
+    } catch {
+      // The current prompt is still dismissed when preference storage is blocked.
+    }
+  }
 
-  const install = async () => {
-    if (deferred) await deferred.prompt();
+  async function install() {
+    if (!deferred) return;
+
     dismiss();
-  };
+    try {
+      await deferred.prompt();
+    } catch {
+      toast.error("The browser’s install prompt is unavailable.");
+    }
+  }
+
+  if (!deferred) return null;
 
   return (
-    <AnimatePresence>
-      {open && (
-        <motion.div
-          initial={{ opacity: 0, y: 24, scale: 0.96 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: 24, scale: 0.96 }}
-          transition={{ type: "spring", stiffness: 320, damping: 28 }}
-          role="dialog"
-          aria-label="Install Pindi Crust app"
-          className="glass-strong fixed inset-x-3 bottom-24 z-50 rounded-3xl p-4 shadow-lift sm:inset-x-auto sm:right-6 sm:bottom-6 sm:w-90"
-        >
-          <button
-            onClick={dismiss}
-            aria-label="Dismiss install prompt"
-            className="absolute top-3 right-3 grid size-7 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted"
-          >
-            <X className="size-4" />
-          </button>
-          <Logo compact />
-          <h3 className="font-display mt-3 text-base font-bold">Install PINDI CRUST</h3>
-          <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
-            Add our app to your home screen for faster ordering, live tracking and members-only deals.
-          </p>
-          <div className="mt-4 flex gap-2">
-            <Button size="sm" variant="hero" className="flex-1" onClick={install}>
-              <Download /> Install App
-            </Button>
-            <Button size="sm" variant="ghost" onClick={dismiss}>
-              Not now
-            </Button>
-          </div>
-        </motion.div>
-      )}
-    </AnimatePresence>
+    <aside
+      aria-labelledby="install-prompt-title"
+      className="glass-strong fixed inset-x-3 bottom-24 z-50 rounded-3xl p-4 shadow-lift sm:inset-x-auto sm:right-6 sm:bottom-6 sm:w-90"
+    >
+      <button
+        type="button"
+        onClick={dismiss}
+        aria-label="Dismiss install prompt"
+        className="absolute top-3 right-3 grid size-9 place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted"
+      >
+        <X className="size-4" />
+      </button>
+      <Logo compact />
+      <h3
+        id="install-prompt-title"
+        className="font-display mt-3 text-base font-bold"
+      >
+        Install PINDI CRUST
+      </h3>
+      <div className="mt-4 flex gap-2">
+        <Button size="sm" variant="hero" className="flex-1" onClick={install}>
+          <Download /> Install App
+        </Button>
+        <Button size="sm" variant="ghost" onClick={dismiss}>
+          Not now
+        </Button>
+      </div>
+    </aside>
   );
 }

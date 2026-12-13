@@ -1,104 +1,232 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { motion } from "motion/react";
-import { CheckCircle2, Mail } from "lucide-react";
-import { toast } from "sonner";
+import { AuthShell } from "@/routes/login";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { errorMessage } from "@/lib/api";
 import {
-  Form,
-  FormControl,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from "@/components/ui/form";
-import { AuthShell } from "@/routes/login";
+  completePasswordReset,
+  requestPasswordReset,
+  takePasswordRecoveryProof,
+} from "@/lib/auth-api";
 
 export const Route = createFileRoute("/forgot-password")({
   head: () => ({
     meta: [
-      { title: "Reset Password — PINDI CRUST" },
-      {
-        name: "description",
-        content: "Forgot your PINDI CRUST password? Enter your email and we'll send you a reset link.",
-      },
-      { property: "og:title", content: "Reset Password — PINDI CRUST" },
-      { property: "og:description", content: "Recover access to your PINDI CRUST account." },
+      { title: "Password Recovery — PINDI CRUST" },
+      { name: "robots", content: "noindex" },
     ],
   }),
   component: ForgotPasswordPage,
 });
 
-const schema = z.object({ email: z.string().email("Enter a valid email address") });
-type FormValues = z.infer<typeof schema>;
-
 function ForgotPasswordPage() {
-  const [submitted, setSubmitted] = useState<string | null>(null);
-  const form = useForm<FormValues>({ resolver: zodResolver(schema), defaultValues: { email: "" } });
+  const checked = useRef(false);
+  const pending = useRef(false);
+  const [proof, setProof] = useState<string | null | undefined>();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+  const [result, setResult] = useState<"requested" | "changed" | null>(null);
+  const [error, setError] = useState("");
 
-  const onSubmit = (values: FormValues) => {
-    setSubmitted(values.email);
-    toast.success("Reset link sent");
-  };
+  useEffect(() => {
+    if (!checked.current) {
+      checked.current = true;
+      setProof(takePasswordRecoveryProof());
+    }
+
+    function readNewLink() {
+      const token = takePasswordRecoveryProof();
+      if (token === null || pending.current) return;
+      setProof(token);
+      setPassword("");
+      setConfirmation("");
+      setResult(null);
+      setError("");
+    }
+
+    window.addEventListener("hashchange", readNewLink);
+    return () => window.removeEventListener("hashchange", readNewLink);
+  }, []);
+
+  async function submit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (pending.current || proof === undefined) return;
+    setError("");
+
+    if (proof === null && !z.string().email().safeParse(email.trim()).success) {
+      setError("Enter a valid email address.");
+      return;
+    }
+    if (
+      proof !== null &&
+      (password !== confirmation ||
+        new TextEncoder().encode(password).length > 72)
+    ) {
+      setError(
+        password !== confirmation
+          ? "The passwords must match."
+          : "Use at most 72 bytes for your password.",
+      );
+      return;
+    }
+
+    pending.current = true;
+    setSubmitting(true);
+    try {
+      if (proof !== null) {
+        await completePasswordReset(proof, password);
+        setProof(null);
+        setPassword("");
+        setConfirmation("");
+        setResult("changed");
+      } else {
+        await requestPasswordReset(email);
+        setResult("requested");
+      }
+    } catch (failure) {
+      setError(
+        errorMessage(
+          failure,
+          proof !== null
+            ? "Your password could not be changed. Request a new reset link and try again."
+            : "Password recovery is unavailable right now. Try again later.",
+        ),
+      );
+    } finally {
+      pending.current = false;
+      setSubmitting(false);
+    }
+  }
+
+  function showRequestForm() {
+    setProof(null);
+    setPassword("");
+    setConfirmation("");
+    setError("");
+    setResult(null);
+  }
+
+  const updating = proof !== null && proof !== undefined;
 
   return (
     <AuthShell
-      title="Forgot your password?"
-      subtitle="Enter your email and we'll send you a link to reset it."
+      title={updating ? "Choose a new password" : "Password recovery"}
+      subtitle={
+        updating
+          ? "Enter and confirm a new password for your account."
+          : "Request a reset link for your account."
+      }
       footer={
-        <p className="text-center text-sm text-muted-foreground">
-          Remembered it?{" "}
-          <Link to="/login" className="font-semibold text-primary hover:underline">
-            Back to sign in
-          </Link>
-        </p>
+        <Link className="font-semibold text-primary underline" to="/login">
+          Back to sign in
+        </Link>
       }
     >
-      {submitted ? (
-        <motion.div
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="flex flex-col items-center gap-3 rounded-2xl border border-border bg-card/60 p-6 text-center"
-        >
-          <span className="bg-primary-soft grid size-14 place-items-center rounded-2xl text-primary">
-            <CheckCircle2 className="size-7" />
-          </span>
-          <p className="text-sm font-bold">Check your inbox</p>
-          <p className="text-xs text-pretty text-muted-foreground">
-            We've sent password reset instructions to <span className="font-semibold text-foreground">{submitted}</span>.
+      {proof === undefined ? (
+        <p className="text-sm text-muted-foreground" role="status">
+          Loading password recovery…
+        </p>
+      ) : result === "changed" ? (
+        <>
+          <p className="text-sm" role="status">
+            Your password was changed.
           </p>
-          <Button variant="soft" size="sm" onClick={() => setSubmitted(null)}>
-            Send to a different email
+          <Button asChild className="mt-4 w-full" variant="hero">
+            <Link to="/login">Sign in with your new password</Link>
           </Button>
-        </motion.div>
+        </>
+      ) : result === "requested" ? (
+        <>
+          <p className="text-sm" role="status">
+            If an account exists for that email, look for reset instructions in
+            your inbox.
+          </p>
+          <Button
+            className="mt-4 w-full"
+            variant="outline"
+            onClick={showRequestForm}
+          >
+            Try another email
+          </Button>
+        </>
       ) : (
-        <Form {...form}>
-          <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-            <FormField
-              control={form.control}
-              name="email"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Email</FormLabel>
-                  <FormControl>
-                    <div className="relative">
-                      <Mail className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-                      <Input placeholder="you@example.com" className="pl-9" {...field} />
-                    </div>
-                  </FormControl>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
-            <Button type="submit" size="lg" variant="hero" className="w-full">
-              Send Reset Link
+        <form method="post" onSubmit={submit} className="space-y-4">
+          {updating ? (
+            <>
+              <div className="grid gap-2">
+                <Label htmlFor="recovery-password">New password</Label>
+                <Input
+                  id="recovery-password"
+                  type="password"
+                  autoComplete="new-password"
+                  required
+                  minLength={8}
+                  value={password}
+                  onChange={(event) => setPassword(event.target.value)}
+                />
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="recovery-confirmation">
+                  Confirm new password
+                </Label>
+                <Input
+                  id="recovery-confirmation"
+                  type="password"
+                  autoComplete="new-password"
+                  required
+                  value={confirmation}
+                  onChange={(event) => setConfirmation(event.target.value)}
+                />
+              </div>
+            </>
+          ) : (
+            <div className="grid gap-2">
+              <Label htmlFor="recovery-email">Email</Label>
+              <Input
+                id="recovery-email"
+                type="email"
+                autoComplete="email"
+                required
+                maxLength={254}
+                value={email}
+                onChange={(event) => setEmail(event.target.value)}
+              />
+            </div>
+          )}
+          {error && (
+            <p className="text-sm text-destructive" role="alert">
+              {error}
+            </p>
+          )}
+          <Button
+            type="submit"
+            variant="hero"
+            className="w-full"
+            disabled={submitting}
+          >
+            {submitting
+              ? "Please wait…"
+              : updating
+                ? "Change password"
+                : "Request reset link"}
+          </Button>
+          {updating && (
+            <Button
+              variant="outline"
+              className="w-full"
+              type="button"
+              disabled={submitting}
+              onClick={showRequestForm}
+            >
+              Request a new link
             </Button>
-          </form>
-        </Form>
+          )}
+        </form>
       )}
     </AuthShell>
   );

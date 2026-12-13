@@ -42,6 +42,7 @@ import { Route as AdminBrandRouteImport } from './routes/admin.brand'
 import { Route as AdminCategoriesRouteImport } from './routes/admin.categories'
 import { Route as AdminCustomersRouteImport } from './routes/admin.customers'
 import { Route as AdminDeveloperRouteImport } from './routes/admin.developer'
+import { Route as AdminKitchenRouteImport } from './routes/admin.kitchen'
 import { Route as AdminLogsRouteImport } from './routes/admin.logs'
 import { Route as AdminMaintenanceRouteImport } from './routes/admin.maintenance'
 import { Route as AdminMenuRouteImport } from './routes/admin.menu'
@@ -220,6 +221,11 @@ const AdminDeveloperRoute = AdminDeveloperRouteImport.update({
   path: '/developer',
   getParentRoute: () => AdminRoute,
 } as any)
+const AdminKitchenRoute = AdminKitchenRouteImport.update({
+  id: '/kitchen',
+  path: '/kitchen',
+  getParentRoute: () => AdminRoute,
+} as any)
 const AdminLogsRoute = AdminLogsRouteImport.update({
   id: '/logs',
   path: '/logs',
@@ -318,6 +324,7 @@ export interface FileRoutesByFullPath {
   '/admin/categories': typeof AdminCategoriesRoute
   '/admin/customers': typeof AdminCustomersRoute
   '/admin/developer': typeof AdminDeveloperRoute
+  '/admin/kitchen': typeof AdminKitchenRoute
   '/admin/logs': typeof AdminLogsRoute
   '/admin/maintenance': typeof AdminMaintenanceRoute
   '/admin/menu': typeof AdminMenuRoute
@@ -363,6 +370,7 @@ export interface FileRoutesByTo {
   '/admin/categories': typeof AdminCategoriesRoute
   '/admin/customers': typeof AdminCustomersRoute
   '/admin/developer': typeof AdminDeveloperRoute
+  '/admin/kitchen': typeof AdminKitchenRoute
   '/admin/logs': typeof AdminLogsRoute
   '/admin/maintenance': typeof AdminMaintenanceRoute
   '/admin/menu': typeof AdminMenuRoute
@@ -412,6 +420,7 @@ export interface FileRoutesById {
   '/admin/categories': typeof AdminCategoriesRoute
   '/admin/customers': typeof AdminCustomersRoute
   '/admin/developer': typeof AdminDeveloperRoute
+  '/admin/kitchen': typeof AdminKitchenRoute
   '/admin/logs': typeof AdminLogsRoute
   '/admin/maintenance': typeof AdminMaintenanceRoute
   '/admin/menu': typeof AdminMenuRoute
@@ -462,6 +471,7 @@ export interface FileRouteTypes {
     | '/admin/categories'
     | '/admin/customers'
     | '/admin/developer'
+    | '/admin/kitchen'
     | '/admin/logs'
     | '/admin/maintenance'
     | '/admin/menu'
@@ -507,6 +517,7 @@ export interface FileRouteTypes {
     | '/admin/categories'
     | '/admin/customers'
     | '/admin/developer'
+    | '/admin/kitchen'
     | '/admin/logs'
     | '/admin/maintenance'
     | '/admin/menu'
@@ -555,6 +566,7 @@ export interface FileRouteTypes {
     | '/admin/categories'
     | '/admin/customers'
     | '/admin/developer'
+    | '/admin/kitchen'
     | '/admin/logs'
     | '/admin/maintenance'
     | '/admin/menu'
@@ -814,6 +826,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AdminDeveloperRouteImport
       parentRoute: typeof AdminRoute
     }
+    '/admin/kitchen': {
+      id: '/admin/kitchen'
+      path: '/kitchen'
+      fullPath: '/admin/kitchen'
+      preLoaderRoute: typeof AdminKitchenRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/admin/logs': {
       id: '/admin/logs'
       path: '/logs'
@@ -964,6 +983,7 @@ interface AdminRouteChildren {
   AdminCategoriesRoute: typeof AdminCategoriesRoute
   AdminCustomersRoute: typeof AdminCustomersRoute
   AdminDeveloperRoute: typeof AdminDeveloperRoute
+  AdminKitchenRoute: typeof AdminKitchenRoute
   AdminLogsRoute: typeof AdminLogsRoute
   AdminMaintenanceRoute: typeof AdminMaintenanceRoute
   AdminMenuRoute: typeof AdminMenuRoute
@@ -987,6 +1007,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminCategoriesRoute: AdminCategoriesRoute,
   AdminCustomersRoute: AdminCustomersRoute,
   AdminDeveloperRoute: AdminDeveloperRoute,
+  AdminKitchenRoute: AdminKitchenRoute,
   AdminLogsRoute: AdminLogsRoute,
   AdminMaintenanceRoute: AdminMaintenanceRoute,
   AdminMenuRoute: AdminMenuRoute,

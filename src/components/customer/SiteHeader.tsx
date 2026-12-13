@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { AnimatePresence, motion } from "motion/react";
+import { toast } from "sonner";
 import {
   Bell,
   ChevronRight,
@@ -16,18 +16,21 @@ import {
   Phone,
   Receipt,
   Search,
-  Settings,
   ShieldCheck,
   ShoppingBag,
   Star,
   Sun,
   User,
   UtensilsCrossed,
-  X,
 } from "lucide-react";
 import { Logo } from "@/components/brand/Logo";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import {
+  Sheet,
+  SheetContent,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet";
 import { cartCount, useCart } from "@/store/cart";
 import { useAuth, isStaff } from "@/store/auth";
 import { useThemeStore } from "@/store/theme";
@@ -56,11 +59,11 @@ const accountLinks = [
 const supportLinks = [
   { to: "/contact", label: "Contact", icon: Phone },
   { to: "/about", label: "About Us", icon: Info },
-  { to: "/settings", label: "Settings", icon: Settings },
 ] as const;
 
 export function SiteHeader() {
   const [open, setOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const hydrated = useHydrated();
   const lines = useCart((s) => s.lines);
   const count = hydrated ? cartCount(lines) : 0;
@@ -69,19 +72,40 @@ export function SiteHeader() {
   const toggleMode = useThemeStore((s) => s.toggleMode);
   const pathname = useRouterState({ select: (s) => s.location.pathname });
 
+  async function handleSignOut() {
+    setSigningOut(true);
+    try {
+      await signOut();
+      setOpen(false);
+    } catch {
+      if (useAuth.getState().userId === null) {
+        setOpen(false);
+        toast.warning(
+          "Signed out on this device. Other sessions could not be ended.",
+        );
+      } else {
+        toast.error("Couldn’t sign out. Try again.");
+      }
+    } finally {
+      setSigningOut(false);
+    }
+  }
+
   return (
-    <>
+    <Sheet open={open} onOpenChange={setOpen}>
       <header className="glass sticky top-0 z-40 border-b border-border/60">
         <div className="mx-auto grid max-w-7xl grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 sm:px-6">
           <div className="flex min-w-0 items-center gap-2">
-            <button
-              onClick={() => setOpen(true)}
-              aria-label="Open navigation menu"
-              aria-expanded={open}
-              className="grid size-10 shrink-0 place-items-center rounded-xl border border-border bg-card/70 text-foreground transition-all duration-200 hover:bg-muted hover:scale-105 active:scale-95"
-            >
-              <MenuIcon className="size-5" strokeWidth={1.75} />
-            </button>
+            <SheetTrigger asChild>
+              <button
+                type="button"
+                aria-label="Open navigation menu"
+                disabled={!hydrated}
+                className="grid size-10 shrink-0 place-items-center rounded-xl border border-border bg-card/70 text-foreground transition-all duration-200 hover:bg-muted hover:scale-105 active:scale-95"
+              >
+                <MenuIcon className="size-5" strokeWidth={1.75} />
+              </button>
+            </SheetTrigger>
             <Logo className="hidden sm:flex" />
           </div>
 
@@ -106,10 +130,18 @@ export function SiteHeader() {
           <div className="flex shrink-0 items-center gap-1.5">
             <button
               onClick={toggleMode}
-              aria-label={mode === "light" ? "Switch to dark mode" : "Switch to light mode"}
+              aria-label={
+                mode === "light"
+                  ? "Switch to dark mode"
+                  : "Switch to light mode"
+              }
               className="hidden size-10 place-items-center rounded-xl text-muted-foreground transition-all duration-200 hover:bg-muted hover:text-foreground hover:scale-105 active:scale-95 sm:grid"
             >
-              {mode === "light" ? <Moon className="size-5" /> : <Sun className="size-5" />}
+              {mode === "light" ? (
+                <Moon className="size-5" />
+              ) : (
+                <Sun className="size-5" />
+              )}
             </button>
             <Link
               to="/search"
@@ -135,108 +167,104 @@ export function SiteHeader() {
         </div>
       </header>
 
-      <AnimatePresence>
-        {open && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setOpen(false)}
-              className="fixed inset-0 z-50 bg-charcoal/50 backdrop-blur-sm"
-            />
-            <motion.aside
-              initial={{ x: "-100%" }}
-              animate={{ x: 0 }}
-              exit={{ x: "-100%" }}
-              transition={{ type: "spring", stiffness: 380, damping: 38 }}
-              role="dialog"
-              aria-label="Site navigation"
-              className="fixed inset-y-0 left-0 z-50 flex w-[86%] max-w-sm flex-col bg-card shadow-lift"
+      <SheetContent
+        side="left"
+        aria-describedby={undefined}
+        className="flex w-[86%] max-w-sm flex-col gap-0 bg-card p-0 motion-reduce:animate-none"
+      >
+        <SheetTitle className="sr-only">Site navigation</SheetTitle>
+        <div className="shrink-0 border-b border-border px-5 py-4">
+          <Logo onClick={() => setOpen(false)} />
+        </div>
+
+        <div className="border-b border-border px-5 py-4">
+          <div className="flex min-w-0 items-center gap-3">
+            <span className="bg-primary-soft grid size-11 shrink-0 place-items-center rounded-2xl font-display text-base font-bold text-primary">
+              {name.slice(0, 1)}
+            </span>
+            <div className="min-w-0">
+              <p className="truncate text-sm font-bold">{name}</p>
+              <p className="truncate text-xs text-muted-foreground capitalize">
+                {role === "guest" ? "Browsing as guest" : `${role} account`}
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <nav
+          aria-label="Store sections"
+          className="no-scrollbar flex-1 overflow-y-auto px-3 py-4"
+        >
+          <DrawerGroup
+            label="Browse"
+            items={primaryLinks}
+            onNavigate={() => setOpen(false)}
+          />
+          <DrawerGroup
+            label="My Account"
+            items={accountLinks}
+            onNavigate={() => setOpen(false)}
+          />
+          <DrawerGroup
+            label="Support"
+            items={supportLinks}
+            onNavigate={() => setOpen(false)}
+          />
+
+          {isStaff(role) && (
+            <>
+              <p className="mt-5 px-3 pb-2 text-[11px] font-bold tracking-[0.18em] text-muted-foreground uppercase">
+                Staff
+              </p>
+              <a
+                href={getStaffLoginUrl()}
+                onClick={() => setOpen(false)}
+                className="flex items-center gap-3 rounded-xl bg-primary-soft px-3 py-2.5 text-sm font-semibold text-primary"
+              >
+                <ShieldCheck className="size-4.5" />
+                <span className="min-w-0 flex-1 truncate">Staff Dashboard</span>
+                <ChevronRight className="size-4" />
+              </a>
+            </>
+          )}
+        </nav>
+
+        <div className="border-t border-border p-4">
+          <div className="mb-3 flex items-center justify-between rounded-xl bg-muted px-3 py-2">
+            <span className="text-xs font-semibold text-muted-foreground">
+              Appearance
+            </span>
+            <button
+              onClick={toggleMode}
+              className="flex items-center gap-1.5 text-xs font-bold text-primary"
             >
-              <div className="flex items-center justify-between border-b border-border px-5 py-4">
-                <Logo />
-                <button
-                  onClick={() => setOpen(false)}
-                  aria-label="Close navigation menu"
-                  className="grid size-9 place-items-center rounded-xl text-muted-foreground transition-all duration-200 hover:bg-muted hover:scale-105 active:scale-95"
-                >
-                  <X className="size-5" />
-                </button>
-              </div>
-
-              <div className="border-b border-border px-5 py-4">
-                <div className="flex min-w-0 items-center gap-3">
-                  <span className="bg-primary-soft grid size-11 shrink-0 place-items-center rounded-2xl font-display text-base font-bold text-primary">
-                    {name.slice(0, 1)}
-                  </span>
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-bold">{name}</p>
-                    <p className="truncate text-xs text-muted-foreground capitalize">
-                      {role === "guest" ? "Browsing as guest" : `${role} account`}
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              <nav className="no-scrollbar flex-1 overflow-y-auto px-3 py-4">
-                <DrawerGroup label="Browse" items={primaryLinks} onNavigate={() => setOpen(false)} />
-                <DrawerGroup label="My Account" items={accountLinks} onNavigate={() => setOpen(false)} />
-                <DrawerGroup label="Support" items={supportLinks} onNavigate={() => setOpen(false)} />
-
-                {isStaff(role) && (
-                  <>
-                    <p className="mt-5 px-3 pb-2 text-[11px] font-bold tracking-[0.18em] text-muted-foreground uppercase">
-                      Staff
-                    </p>
-                    <a
-                      href={getStaffLoginUrl()}
-                      onClick={() => setOpen(false)}
-                      className="flex items-center gap-3 rounded-xl bg-primary-soft px-3 py-2.5 text-sm font-semibold text-primary"
-                    >
-                      <ShieldCheck className="size-4.5" />
-                      <span className="min-w-0 flex-1 truncate">Staff Dashboard</span>
-                      <ChevronRight className="size-4" />
-                    </a>
-                  </>
-                )}
-              </nav>
-
-              <div className="border-t border-border p-4">
-                <div className="mb-3 flex items-center justify-between rounded-xl bg-muted px-3 py-2">
-                  <span className="text-xs font-semibold text-muted-foreground">Appearance</span>
-                  <button
-                    onClick={toggleMode}
-                    className="flex items-center gap-1.5 text-xs font-bold text-primary"
-                  >
-                    {mode === "light" ? <Moon className="size-4" /> : <Sun className="size-4" />}
-                    {mode === "light" ? "Dark" : "Light"}
-                  </button>
-                </div>
-                {role === "guest" ? (
-                  <Button asChild variant="hero" className="w-full">
-                    <Link to="/login" onClick={() => setOpen(false)}>
-                      <LogIn /> Login / Register
-                    </Link>
-                  </Button>
-                ) : (
-                  <Button
-                    variant="outline"
-                    className="w-full"
-                    onClick={() => {
-                      signOut();
-                      setOpen(false);
-                    }}
-                  >
-                    <LogOut /> Log out
-                  </Button>
-                )}
-              </div>
-            </motion.aside>
-          </>
-        )}
-      </AnimatePresence>
-    </>
+              {mode === "light" ? (
+                <Moon className="size-4" />
+              ) : (
+                <Sun className="size-4" />
+              )}
+              {mode === "light" ? "Dark" : "Light"}
+            </button>
+          </div>
+          {role === "guest" ? (
+            <Button asChild variant="hero" className="w-full">
+              <Link to="/login" onClick={() => setOpen(false)}>
+                <LogIn /> Login / Register
+              </Link>
+            </Button>
+          ) : (
+            <Button
+              variant="outline"
+              className="w-full"
+              disabled={signingOut}
+              onClick={handleSignOut}
+            >
+              <LogOut /> Log out
+            </Button>
+          )}
+        </div>
+      </SheetContent>
+    </Sheet>
   );
 }
 
@@ -261,16 +289,13 @@ function DrawerGroup({
               to={item.to}
               onClick={onNavigate}
               className="flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium text-foreground transition-all duration-200 hover:bg-muted active:scale-[0.98]"
-              activeProps={{ className: "bg-primary-soft text-primary font-semibold" }}
+              activeProps={{
+                className: "bg-primary-soft text-primary font-semibold",
+              }}
               activeOptions={{ exact: item.to === "/" }}
             >
               <item.icon className="size-4.5 shrink-0" strokeWidth={1.75} />
               <span className="min-w-0 flex-1 truncate">{item.label}</span>
-              {item.label === "Notifications" && (
-                <Badge variant="default" className="px-1.5">
-                  2
-                </Badge>
-              )}
             </Link>
           </li>
         ))}

@@ -1,11 +1,9 @@
 import { useState, type ReactNode } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { AnimatePresence, motion } from "motion/react";
 import {
   Activity,
   BadgePercent,
   BarChart3,
-  Bell,
   Brush,
   ClipboardList,
   Code,
@@ -21,7 +19,6 @@ import {
   Palette,
   PlusSquare,
   Power,
-  Search,
   Settings,
   ShieldCheck,
   ShoppingCart,
@@ -31,9 +28,15 @@ import {
   UserCog,
   Users,
   UtensilsCrossed,
-  X,
 } from "lucide-react";
 import { Logo } from "@/components/brand/Logo";
+import {
+  Sheet,
+  SheetContent,
+  SheetTitle,
+  SheetTrigger,
+} from "@/components/ui/sheet";
+import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { useAuth } from "@/store/auth";
 import { usePermissions } from "@/store/permissions";
@@ -92,7 +95,10 @@ function NavList({
   const groups = getModuleGroups(role, customPermissions);
 
   return (
-    <nav className="flex-1 overflow-y-auto px-3 py-4 no-scrollbar" aria-label="Admin sections">
+    <nav
+      className="flex-1 overflow-y-auto px-3 py-4 no-scrollbar"
+      aria-label="Admin sections"
+    >
       {groups.map((group) => (
         <div key={group.group} className="mb-5">
           <p className="px-3 pb-2 text-[10px] font-bold tracking-[0.16em] text-muted-foreground uppercase">
@@ -101,16 +107,15 @@ function NavList({
           <ul className="space-y-0.5">
             {group.modules.map((mod: ModuleDef) => {
               const Icon = resolveIcon(mod.icon);
-              const isExact = mod.route === "/admin";
-              const active = isExact
-                ? pathname === mod.route
-                : pathname.startsWith(mod.route);
+              const active =
+                pathname === mod.route || pathname === mod.route + "/";
 
               return (
                 <li key={mod.id}>
                   <Link
                     to={mod.route}
                     onClick={onNavigate}
+                    aria-current={active ? "page" : undefined}
                     title={mod.description}
                     className={cn(
                       "flex items-center gap-2.5 rounded-xl px-3 py-2.5 text-sm font-semibold transition-all duration-200",
@@ -138,15 +143,34 @@ function NavList({
 
 export function AdminShell({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const { role, name, signOut } = useAuth();
   const mode = useThemeStore((s) => s.mode);
   const toggleMode = useThemeStore((s) => s.toggleMode);
   const modulePermissions = usePermissions((s) => s.modulePermissions);
 
+  async function handleSignOut() {
+    setSigningOut(true);
+    try {
+      await signOut();
+    } catch {
+      if (useAuth.getState().userId === null) {
+        toast.warning(
+          "Signed out on this device. Other sessions could not be ended.",
+        );
+      } else {
+        toast.error("Couldn’t sign out. Try again.");
+      }
+    } finally {
+      setSigningOut(false);
+    }
+  }
+
   // Only staff roles should reach here, but narrow the type for safety
-  const staffRole = (role === "admin" || role === "manager" || role === "developer")
-    ? (role as StaffRole)
-    : "manager";
+  const staffRole =
+    role === "admin" || role === "manager" || role === "developer"
+      ? (role as StaffRole)
+      : "manager";
 
   return (
     <div className="flex min-h-screen bg-surface">
@@ -167,76 +191,58 @@ export function AdminShell({ children }: { children: ReactNode }) {
         </div>
       </aside>
 
-      {/* Mobile drawer */}
-      <AnimatePresence>
-        {open && (
-          <>
-            <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              onClick={() => setOpen(false)}
-              className="fixed inset-0 z-50 bg-charcoal/50 backdrop-blur-sm lg:hidden"
-            />
-            <motion.aside
-              initial={{ x: "-100%" }}
-              animate={{ x: 0 }}
-              exit={{ x: "-100%" }}
-              transition={{ type: "spring", stiffness: 380, damping: 38 }}
-              role="dialog"
-              aria-label="Admin navigation"
-              className="fixed inset-y-0 left-0 z-50 flex w-[84%] max-w-xs flex-col bg-card shadow-lift lg:hidden"
-            >
-              <div className="flex h-16 items-center justify-between border-b border-border px-4">
-                <Logo compact />
-                <button
-                  onClick={() => setOpen(false)}
-                  aria-label="Close admin navigation"
-                  className="grid size-10 place-items-center rounded-xl text-muted-foreground transition-colors hover:bg-muted"
-                >
-                  <X className="size-5" />
-                </button>
-              </div>
-              <NavList role={staffRole} customPermissions={modulePermissions} onNavigate={() => setOpen(false)} />
-            </motion.aside>
-          </>
-        )}
-      </AnimatePresence>
-
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="glass sticky top-0 z-40 border-b border-border/60">
-          <div className="grid h-16 grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 px-4 sm:px-6">
-            <button
-              onClick={() => setOpen(true)}
-              aria-label="Open admin navigation"
-              aria-expanded={open}
-              className="grid size-10 shrink-0 place-items-center rounded-xl border border-border bg-card/70 transition-colors hover:bg-muted lg:hidden"
-            >
-              <MenuIcon className="size-5" strokeWidth={1.75} />
-            </button>
-            <div className="hidden min-w-0 items-center gap-2 rounded-xl border border-border bg-card/60 px-3 py-2 lg:flex">
-              <Search className="size-4 shrink-0 text-muted-foreground" />
-              <input
-                aria-label="Search the dashboard"
-                placeholder="Search orders, items, customers…"
-                className="min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
-              />
-            </div>
-            <span className="min-w-0 lg:hidden" />
-            <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex h-16 items-center justify-between gap-3 px-4 sm:px-6">
+            <Sheet open={open} onOpenChange={setOpen}>
+              <SheetTrigger asChild>
+                <button
+                  type="button"
+                  aria-label="Open admin navigation"
+                  className="grid size-10 shrink-0 place-items-center rounded-xl border border-border bg-card/70 transition-colors hover:bg-muted lg:hidden"
+                >
+                  <MenuIcon className="size-5" strokeWidth={1.75} />
+                </button>
+              </SheetTrigger>
+              <SheetContent
+                side="left"
+                aria-describedby={undefined}
+                className="flex w-[84%] max-w-xs flex-col gap-0 bg-card p-0 motion-reduce:animate-none lg:hidden"
+              >
+                <SheetTitle className="sr-only">Admin navigation</SheetTitle>
+                <div className="flex h-16 shrink-0 items-center border-b border-border px-4">
+                  <Logo compact onClick={() => setOpen(false)} />
+                </div>
+                <NavList
+                  role={staffRole}
+                  customPermissions={modulePermissions}
+                  onNavigate={() => setOpen(false)}
+                />
+                <Link
+                  to="/"
+                  onClick={() => setOpen(false)}
+                  className="flex items-center gap-2.5 border-t border-border p-4 text-sm font-semibold text-muted-foreground"
+                >
+                  <Store className="size-4.5" />
+                  View storefront
+                </Link>
+              </SheetContent>
+            </Sheet>
+            <div className="ml-auto flex shrink-0 items-center gap-1.5">
               <button
                 onClick={toggleMode}
-                aria-label={mode === "light" ? "Switch to dark mode" : "Switch to light mode"}
+                aria-label={
+                  mode === "light"
+                    ? "Switch to dark mode"
+                    : "Switch to light mode"
+                }
                 className="grid size-10 place-items-center rounded-xl text-muted-foreground transition-all duration-200 hover:bg-muted hover:text-foreground hover:scale-105 active:scale-95"
               >
-                {mode === "light" ? <Moon className="size-5" /> : <Sun className="size-5" />}
-              </button>
-              <button
-                aria-label="Notifications"
-                className="relative grid size-10 place-items-center rounded-xl text-muted-foreground transition-all duration-200 hover:bg-muted hover:text-foreground hover:scale-105 active:scale-95"
-              >
-                <Bell className="size-5" strokeWidth={1.75} />
-                <span className="absolute top-2 right-2 size-2 rounded-full bg-primary animate-[badge-pop_0.3s_ease-out]" />
+                {mode === "light" ? (
+                  <Moon className="size-5" />
+                ) : (
+                  <Sun className="size-5" />
+                )}
               </button>
               <div className="ml-1 flex items-center gap-2 rounded-xl border border-border bg-card/70 py-1.5 pr-2 pl-1.5 transition-shadow duration-200 hover:shadow-soft">
                 <span className="bg-primary-soft font-display grid size-8 place-items-center rounded-lg text-sm font-bold text-primary">
@@ -249,7 +255,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
                   </p>
                 </div>
                 <button
-                  onClick={signOut}
+                  onClick={handleSignOut}
+                  disabled={signingOut}
                   aria-label="Sign out"
                   className="grid size-8 place-items-center rounded-lg text-muted-foreground transition-all duration-200 hover:bg-muted hover:text-foreground hover:scale-105 active:scale-95"
                 >
@@ -264,7 +271,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
           <div className="flex items-start gap-2.5 border-b border-warning/30 bg-warning/10 px-4 py-2.5 sm:px-6">
             <ShieldCheck className="mt-0.5 size-4 shrink-0 text-warning" />
             <p className="text-xs font-semibold text-foreground">
-              Manager access — deletions, admin accounts, passkeys and protected settings are locked.
+              Manager access — deletions, admin accounts, passkeys and protected
+              settings are locked.
             </p>
           </div>
         )}
@@ -273,12 +281,14 @@ export function AdminShell({ children }: { children: ReactNode }) {
           <div className="flex items-start gap-2.5 border-b border-primary/30 bg-primary-soft px-4 py-2.5 sm:px-6">
             <ShieldCheck className="mt-0.5 size-4 shrink-0 text-primary" />
             <p className="text-xs font-semibold text-foreground">
-              Developer mode — full system access including module management and system configuration.
+              Developer mode is active.
             </p>
           </div>
         )}
 
-        <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 sm:py-8">{children}</main>
+        <main className="min-w-0 flex-1 px-4 py-6 sm:px-6 sm:py-8">
+          {children}
+        </main>
       </div>
     </div>
   );
@@ -303,9 +313,13 @@ export function AdminPage({
     <div className="mx-auto max-w-7xl">
       <header className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <div className="min-w-0">
-          <h1 className="font-display text-2xl font-bold text-balance sm:text-3xl">{title}</h1>
+          <h1 className="font-display text-2xl font-bold text-balance sm:text-3xl">
+            {title}
+          </h1>
           {subtitle && (
-            <p className="mt-1 text-sm text-muted-foreground text-pretty">{subtitle}</p>
+            <p className="mt-1 text-sm text-muted-foreground text-pretty">
+              {subtitle}
+            </p>
           )}
         </div>
         {action}
