@@ -11,26 +11,53 @@ import { defaultRoleModules } from "@/lib/modules";
 // local to this admin's browser.
 
 type PermissionsState = {
-    modulePermissions: Record<StaffRole, ModuleId[]>;
-    toggleModule: (role: StaffRole, moduleId: ModuleId) => void;
+  modulePermissions: Record<StaffRole, ModuleId[]>;
+  toggleModule: (role: StaffRole, moduleId: ModuleId) => void;
 };
 
 export const usePermissions = create<PermissionsState>()(
-    persist(
-        (set) => ({
-            modulePermissions: defaultRoleModules,
-            toggleModule: (role, moduleId) =>
-                set((s) => {
-                    const current = s.modulePermissions[role] ?? [];
-                    const has = current.includes(moduleId);
-                    return {
-                        modulePermissions: {
-                            ...s.modulePermissions,
-                            [role]: has ? current.filter((m) => m !== moduleId) : [...current, moduleId],
-                        },
-                    };
-                }),
+  persist(
+    (set) => ({
+      modulePermissions: defaultRoleModules,
+      toggleModule: (role, moduleId) =>
+        set((s) => {
+          const current = s.modulePermissions[role] ?? [];
+          const has = current.includes(moduleId);
+          return {
+            modulePermissions: {
+              ...s.modulePermissions,
+              [role]: has
+                ? current.filter((m) => m !== moduleId)
+                : [...current, moduleId],
+            },
+          };
         }),
-        { name: "pindi-permissions" },
-    ),
+    }),
+    {
+      name: "pindi-permissions",
+      version: 1,
+      migrate: (stored) => {
+        const permissions = (stored as Partial<PermissionsState> | null)
+          ?.modulePermissions;
+        return {
+          modulePermissions: {
+            developer: [
+              ...new Set<ModuleId>([
+                ...(permissions?.developer ?? defaultRoleModules.developer),
+                "logs",
+              ]),
+            ],
+            admin: [
+              ...new Set<ModuleId>([
+                ...(permissions?.admin ?? defaultRoleModules.admin),
+                "staff",
+                "logs",
+              ]),
+            ],
+            manager: permissions?.manager ?? defaultRoleModules.manager,
+          },
+        };
+      },
+    },
+  ),
 );

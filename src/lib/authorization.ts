@@ -10,18 +10,33 @@
  */
 
 import type { StaffRole, ModuleId } from "./modules";
-import { hasModuleAccess, getAccessibleModules, getModuleGroups, allModules, defaultRoleModules } from "./modules";
+import {
+  hasModuleAccess,
+  getAccessibleModules,
+  getModuleGroups,
+  allModules,
+  defaultRoleModules,
+} from "./modules";
 import type { ModuleDef } from "./modules";
 
 export type { StaffRole, ModuleId, ModuleDef };
-export { hasModuleAccess, getAccessibleModules, getModuleGroups, allModules, defaultRoleModules };
+export {
+  hasModuleAccess,
+  getAccessibleModules,
+  getModuleGroups,
+  allModules,
+  defaultRoleModules,
+};
 
 /**
  * Result of an authorization check.
  */
 export type AuthResult =
   | { allowed: true }
-  | { allowed: false; reason: "unauthenticated" | "unauthorized" | "forbidden" };
+  | {
+      allowed: false;
+      reason: "unauthenticated" | "unauthorized" | "forbidden";
+    };
 
 /**
  * Check if a user is authenticated (not a guest).
@@ -65,7 +80,12 @@ export function authorize(
     requireModule?: ModuleId;
   },
 ): AuthResult {
-  const { requireAuth = true, requireStaff = false, requireRole, requireModule } = options;
+  const {
+    requireAuth = true,
+    requireStaff = false,
+    requireRole,
+    requireModule,
+  } = options;
 
   if (requireAuth && !isAuthenticated(userRole)) {
     return { allowed: false, reason: "unauthenticated" };
@@ -79,8 +99,8 @@ export function authorize(
     return { allowed: false, reason: "unauthorized" };
   }
 
-  if (requireModule && isStaffRole(userRole)) {
-    if (!canAccessModule(userRole, requireModule)) {
+  if (requireModule) {
+    if (!isStaffRole(userRole) || !canAccessModule(userRole, requireModule)) {
       return { allowed: false, reason: "forbidden" };
     }
   }
@@ -104,8 +124,15 @@ export function requireAuth(userRole: string): AuthResult {
  * requireRole() — returns the auth result for a route that needs a specific staff role.
  * Usage: const result = requireRole(role, "admin");
  */
-export function requireRole(userRole: string, requiredRole: StaffRole): AuthResult {
-  return authorize(userRole, { requireAuth: true, requireStaff: true, requireRole: requiredRole });
+export function requireRole(
+  userRole: string,
+  requiredRole: StaffRole,
+): AuthResult {
+  return authorize(userRole, {
+    requireAuth: true,
+    requireStaff: true,
+    requireRole: requiredRole,
+  });
 }
 
 /**
@@ -118,6 +145,13 @@ export const requirePermission = requireRole;
  * requireModule() — returns the auth result for a route protected by module access.
  * Usage: const result = requireModule(role, "analytics");
  */
-export function requireModule(userRole: string, moduleId: ModuleId): AuthResult {
-  return authorize(userRole, { requireAuth: true, requireStaff: true, requireModule: moduleId });
+export function requireModule(
+  userRole: string,
+  moduleId: ModuleId,
+): AuthResult {
+  return authorize(userRole, {
+    requireAuth: true,
+    requireStaff: true,
+    requireModule: moduleId,
+  });
 }

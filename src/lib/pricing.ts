@@ -1,3 +1,4 @@
+import type { PlacedOrder } from "./api";
 /**
  * Checkout maths, in ONE place.
  *
@@ -5,8 +6,7 @@
  * cart and checkout. The real, authoritative numbers are recomputed inside
  * the `place_order` database function from live prices, so tampering with
  * the browser (edited localStorage, modified JS) cannot change what a
- * customer is charged. Keep DELIVERY_FEE and TAX_RATE in sync with that
- * function (see schema-api.sql).
+ * customer pays. The checkout preview uses effective storefront settings.
  */
 
 export const DELIVERY_FEE = 149;
@@ -26,9 +26,15 @@ export type Totals = {
   total: number;
 };
 
-export function promoDiscount(subtotal: number, promo: AppliedPromo | null): number {
+export function promoDiscount(
+  subtotal: number,
+  promo: AppliedPromo | null,
+): number {
   if (!promo || subtotal <= 0) return 0;
-  const raw = promo.discountType === "percent" ? (subtotal * promo.discountValue) / 100 : promo.discountValue;
+  const raw =
+    promo.discountType === "percent"
+      ? (subtotal * promo.discountValue) / 100
+      : promo.discountValue;
   return Math.min(Math.round(raw), subtotal);
 }
 
@@ -44,11 +50,39 @@ export function computeTotals(
   subtotal: number,
   promo: AppliedPromo | null,
   source: "online" | "pos" = "online",
+  charges = { deliveryFee: DELIVERY_FEE, taxRate: TAX_RATE },
 ): Totals {
   const discount = promoDiscount(subtotal, promo);
   const taxable = subtotal - discount;
   const online = source === "online" && subtotal > 0;
-  const tax = online ? Math.round(taxable * TAX_RATE) : 0;
-  const deliveryFee = online ? DELIVERY_FEE : 0;
-  return { subtotal, discount, tax, deliveryFee, total: taxable + tax + deliveryFee };
+  const tax = online ? Math.round(taxable * charges.taxRate) : 0;
+  const deliveryFee = online ? charges.deliveryFee : 0;
+  return {
+    subtotal,
+    discount,
+    tax,
+    deliveryFee,
+    total: taxable + tax + deliveryFee,
+  };
+}
+
+export function formatTaxRate(rate: number) {
+  return new Intl.NumberFormat("en-PK", {
+    style: "percent",
+    maximumFractionDigits: 4,
+  }).format(rate);
+}
+
+export function hasConfirmedPlacement(placed: PlacedOrder): boolean {
+  return (
+    typeof placed.orderNumber === "string" &&
+    !!placed.orderNumber.trim() &&
+    [
+      placed.subtotal,
+      placed.discount,
+      placed.deliveryFee,
+      placed.tax,
+      placed.total,
+    ].every((amount) => Number.isFinite(amount) && amount >= 0)
+  );
 }

@@ -24,7 +24,13 @@ function prefersReducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
-export function ProductCard({ product, index = 0 }: { product: Product; index?: number }) {
+export function ProductCard({
+  product,
+  index = 0,
+}: {
+  product: Product;
+  index?: number;
+}) {
   const add = useCart((s) => s.add);
   const favorites = usePrefs((s) => s.favorites);
   const toggleFavorite = usePrefs((s) => s.toggleFavorite);
@@ -38,22 +44,28 @@ export function ProductCard({ product, index = 0 }: { product: Product; index?: 
       initial={reduced ? { opacity: 1 } : { opacity: 0, y: 16 }}
       whileInView={reduced ? { opacity: 1 } : { opacity: 1, y: 0 }}
       viewport={{ once: true, margin: "-40px" }}
-      transition={{ duration: reduced ? 0 : 0.35, delay: reduced ? 0 : Math.min(index * 0.04, 0.24) }}
+      transition={{
+        duration: reduced ? 0 : 0.35,
+        delay: reduced ? 0 : Math.min(index * 0.04, 0.24),
+      }}
       className="group relative flex flex-col overflow-hidden rounded-2xl border border-border/70 bg-card shadow-soft transition-all duration-200 hover:-translate-y-1 hover:shadow-lift sm:rounded-3xl"
     >
       <Link
         to="/product/$slug"
         params={{ slug: product.slug }}
-        className="relative block aspect-square overflow-hidden"
+        aria-label={`View ${product.name}`}
+        className="relative block aspect-square overflow-hidden bg-muted"
       >
-        <img
-          src={product.image}
-          alt={product.name}
-          loading="lazy"
-          width={900}
-          height={900}
-          className="size-full object-cover transition-transform duration-500 group-hover:scale-107"
-        />
+        {product.image && (
+          <img
+            src={product.image}
+            alt=""
+            loading="lazy"
+            width={900}
+            height={900}
+            className="size-full object-cover transition-transform duration-500 group-hover:scale-107"
+          />
+        )}
         {primary && (
           <Badge
             variant={primary}
@@ -64,7 +76,7 @@ export function ProductCard({ product, index = 0 }: { product: Product; index?: 
           </Badge>
         )}
         {product.oldPrice && (
-          <span className="absolute top-1.5 right-1.5 rounded-full bg-destructive px-1.5 py-0.5 text-[8px] font-bold text-destructive-foreground sm:top-3 sm:right-3 sm:px-2 sm:py-1 sm:text-[11px]">
+          <span className="absolute bottom-1.5 right-1.5 rounded-full bg-destructive px-1.5 py-0.5 text-[8px] font-bold text-destructive-foreground sm:bottom-3 sm:right-3 sm:px-2 sm:py-1 sm:text-[11px]">
             -{Math.round((1 - product.price / product.oldPrice) * 100)}%
           </span>
         )}
@@ -72,15 +84,20 @@ export function ProductCard({ product, index = 0 }: { product: Product; index?: 
 
       <button
         onClick={() => toggleFavorite(product.id)}
-        aria-label={faved ? `Remove ${product.name} from favorites` : `Save ${product.name}`}
+        aria-label={
+          faved
+            ? `Remove ${product.name} from favorites`
+            : `Save ${product.name}`
+        }
         aria-pressed={faved}
-        className="glass absolute top-1.5 right-1.5 hidden size-8 place-items-center rounded-full text-foreground transition-all duration-200 hover:scale-110 active:scale-95 sm:grid"
-        style={{ display: product.oldPrice ? "none" : undefined }}
+        className="glass absolute top-1.5 right-1.5 grid size-9 place-items-center rounded-full text-foreground transition-all duration-200 hover:scale-110 active:scale-95"
       >
-        <Heart className={cn(
-          "size-4 transition-all duration-200",
-          faved && "fill-primary text-primary scale-110",
-        )} />
+        <Heart
+          className={cn(
+            "size-4 transition-all duration-200",
+            faved && "fill-primary text-primary scale-110",
+          )}
+        />
       </button>
 
       <div className="flex flex-1 flex-col p-2 sm:p-4">
@@ -114,12 +131,13 @@ export function ProductCard({ product, index = 0 }: { product: Product; index?: 
             </p>
           </div>
           <button
+            type="button"
             onClick={() => {
               add(product);
               toast.success(`${product.name} added to cart`);
             }}
             aria-label={`Quick add ${product.name} to cart`}
-            className="grid size-7 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground shadow-soft transition-all duration-200 hover:scale-110 hover:shadow-glow active:scale-95 sm:size-10"
+            className="grid size-9 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground shadow-soft transition-all duration-200 hover:scale-110 hover:shadow-glow active:scale-95 sm:size-10"
           >
             <Plus className="size-3.5 sm:size-5" strokeWidth={2.5} />
           </button>
