@@ -47,18 +47,18 @@ export const test = base.extend<{ backend: Backend }>({
       const url = new URL(route.request().url());
       if (url.origin === "http://127.0.0.1:4173") return route.continue();
       if (url.origin !== "http://127.0.0.1:54329") return route.abort();
-      const key = `${route.request().method()} ${url.pathname}`;
-      const handler = handlers.get(key);
-      if (!handler && url.pathname.startsWith("/auth/")) {
+      const method = route.request().method();
+      const handler = handlers.get(`${method} ${url.pathname}`);
+      if (!handler && (method !== "GET" || url.pathname.startsWith("/auth/"))) {
         return route.fulfill({
-          status: 500,
-          json: { message: "Unexpected Auth request" },
+          status: 501,
+          json: { message: "Unexpected request in the browser fixture" },
         });
       }
       const result = typeof handler === "function" ? handler(route) : handler;
       return route.fulfill({
         status: result?.status ?? 200,
-        json: result?.json ?? [],
+        json: result ? result.json : [],
         headers: { "access-control-allow-origin": "*" },
       });
     });

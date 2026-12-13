@@ -13,5 +13,5 @@ test("the Vercel SSR handler distinguishes catalog hits, misses and outages", as
 
   const outage = await request.get("/product/qa-outage");
   expect(outage.status()).toBe(500);
-  expect(await outage.text()).toContain("This page didn't load");
+  expect(await outage.text()).toContain("Dish details unavailable");
 });

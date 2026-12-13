@@ -15,6 +15,7 @@ export default tseslint.config(
       "**/.vinxi/",
       "**/.tanstack/",
       "**/.vercel/",
+      "**/.wrangler/",
       "coverage/",
       "playwright-report/",
       "test-results/",

@@ -89,10 +89,13 @@ test("guest tracking and receipt prompt for proof and keep it out of the URL", a
   await page.getByRole("link", { name: "View receipt" }).click();
   await expect(page.getByLabel("Phone number")).toBeVisible();
   expect(calls).toBe(1);
+  await page.getByLabel("Phone number").fill("03000000001");
+  await page.getByRole("button", { name: "View receipt" }).click();
+  await expect(page.getByText(/couldn’t find a receipt/i)).toBeVisible();
   await page.getByLabel("Phone number").fill(phone);
   await page.getByRole("button", { name: "View receipt" }).click();
   await expect(page.getByText("QA Pizza", { exact: true })).toBeVisible();
-  expect(calls).toBe(2);
+  expect(calls).toBe(3);
   expect(page.url()).not.toContain(phone);
   await expect(page.locator("main")).not.toContainText(phone);
 });

@@ -5,6 +5,7 @@ dist/
 .vinxi/
 .tanstack/
 .vercel/
+.wrangler/
 coverage/
 playwright-report/
 test-results/
