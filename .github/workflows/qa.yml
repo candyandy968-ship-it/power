@@ -1,0 +1,99 @@
+name: Pindi Crust QA
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  VITE_SUPABASE_URL: http://127.0.0.1:54329
+  VITE_SUPABASE_ANON_KEY: qa-browser-fixture
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci --no-audit
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - run: npm run build
+        env:
+          NITRO_PRESET: vercel
+      - run: npm run check:vercel
+      - run: npx --no-install playwright install --with-deps chromium
+      - run: npm run test:e2e -- --workers=2
+
+  dependency-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm audit --audit-level=high --fetch-retries=2 --fetch-timeout=30000
+
+  database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Detect integrated backend
+        id: backend
+        run: |
+          if [[ -d supabase ]]; then
+            test -f supabase/config.toml
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "### Database suites require the integrated backend migrations" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Replay migrations and check PostgreSQL policies
+        if: steps.backend.outputs.available == 'true'
+        run: bash tests/database/replay-postgres.sh
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        if: steps.backend.outputs.available == 'true'
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - name: Install pinned Supabase CLI
+        if: steps.backend.outputs.available == 'true'
+        run: |
+          curl --fail --silent --show-error --location --retry 3 \
+            https://github.com/supabase/cli/releases/download/v2.75.0/supabase_linux_amd64.tar.gz \
+            --output "$RUNNER_TEMP/pindi-supabase.tar.gz"
+          echo "e5597462f865d5ac72af0453358e37ecb0d85962ad6914a114a53de847303bde  $RUNNER_TEMP/pindi-supabase.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/pindi-supabase.tar.gz" -C "$RUNNER_TEMP" supabase
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
+      - name: Verify the local Supabase stack and transports
+        if: steps.backend.outputs.available == 'true'
+        run: |
+          npm ci --no-audit
+          trap 'supabase stop --no-backup' EXIT
+          supabase start
+          supabase db reset --local
+          supabase test db
+          node supabase/verify-local.mjs
