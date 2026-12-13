@@ -230,7 +230,7 @@ function AnalyticsPage() {
                 <p className="mt-3 text-sm text-muted-foreground">No promo codes yet.</p>
               ) : (
                 <ul className="mt-3 space-y-2.5 overflow-x-auto">
-                  {promoCodes.map((p: any) => (
+                  {promoCodes.map((p) => (
                     <li key={p.code} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 text-sm">
                       <span className="min-w-0 truncate font-semibold">{p.code}</span>
                       <span className="shrink-0 text-xs text-muted-foreground">

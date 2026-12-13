@@ -47,7 +47,7 @@ function MenuPage() {
   const { category, sort = "popularity" } = Route.useSearch();
   const navigate = Route.useNavigate();
   const { data: categories = [] } = useQuery({ queryKey: ["categories"], queryFn: fetchCategories });
-  const { data: products = [], isLoading: loading } = useQuery({
+  const { data: products, isLoading: loading } = useQuery({
     queryKey: ["products"],
     queryFn: fetchProducts,
   });
@@ -55,14 +55,13 @@ function MenuPage() {
   const lines = useCart((s) => s.lines);
 
   const list = useMemo(() => {
-    let items = category ? products.filter((p) => p.category === category) : products;
-    items = [...items];
+    const items = (products ?? []).filter((product) => !category || product.category === category);
     if (sort === "price") items.sort((a, b) => a.price - b.price);
     else if (sort === "spice")
       items.sort((a, b) => Number(b.badges.includes("spicy")) - Number(a.badges.includes("spicy")));
     else items.sort((a, b) => b.reviewCount - a.reviewCount);
     return items;
-  }, [category, sort]);
+  }, [category, products, sort]);
 
   const count = hydrated ? cartCount(lines) : 0;
 

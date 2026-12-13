@@ -134,8 +134,10 @@ function CheckoutPage() {
         address,
         payment: values.payment,
         source: "online",
-        notes: values.notes,
-        transactionId: values.payment === "cod" ? undefined : values.transactionId,
+        ...(values.notes !== undefined && { notes: values.notes }),
+        ...(values.payment !== "cod" && values.transactionId !== undefined && {
+          transactionId: values.transactionId,
+        }),
         promoCode: promo?.code ?? null,
         lines: cartToOrderLines(lines),
       });

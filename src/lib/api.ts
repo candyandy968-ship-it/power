@@ -4,6 +4,7 @@ import type {
   Badge,
   Category,
   Order,
+  OrderItem,
   OrderSource,
   OrderStatus,
   PaymentMethod,
@@ -12,6 +13,8 @@ import type {
 import type { CartLine } from "@/store/cart";
 import type { AppliedPromo } from "./pricing";
 import { slugify } from "./format";
+
+type Numeric = number | string;
 
 // ============================================================
 // Helpers
@@ -63,7 +66,9 @@ async function currentUserId(): Promise<string | null> {
 // Categories
 // ============================================================
 
-function mapCategory(row: any): Category {
+type CategoryRow = { id: string; name: string; slug: string; icon?: string | null; products?: { count: number }[]; image_url?: string | null; is_visible?: boolean; sort_order?: number };
+
+function mapCategory(row: CategoryRow): Category {
   return {
     id: row.id,
     name: row.name,
@@ -156,7 +161,29 @@ export async function reorderCategories(orderedIds: string[]): Promise<void> {
 // Products
 // ============================================================
 
-function mapProduct(row: any): Product {
+type ProductRow = {
+  id: string;
+  slug: string;
+  name: string;
+  categories?: { slug: string } | null;
+  category_id?: string | null;
+  price: Numeric;
+  old_price?: Numeric | null;
+  rating?: Numeric | null;
+  review_count?: number | null;
+  image_url?: string | null;
+  gallery?: Product["gallery"] | null;
+  short_description?: string | null;
+  description?: string | null;
+  ingredients?: Product["ingredients"] | null;
+  nutrition?: Product["nutrition"] | null;
+  badges?: Badge[] | null;
+  popular?: boolean;
+  recommended?: boolean;
+  is_available?: boolean;
+};
+
+function mapProduct(row: ProductRow): Product {
   return {
     id: row.id,
     slug: row.slug,
@@ -164,7 +191,7 @@ function mapProduct(row: any): Product {
     category: row.categories?.slug ?? "",
     categoryId: row.category_id ?? "",
     price: Number(row.price),
-    oldPrice: row.old_price != null ? Number(row.old_price) : undefined,
+    ...(row.old_price != null && { oldPrice: Number(row.old_price) }),
     rating: Number(row.rating ?? 0),
     reviewCount: row.review_count ?? 0,
     image: row.image_url ?? "",
@@ -174,8 +201,8 @@ function mapProduct(row: any): Product {
     ingredients: row.ingredients ?? [],
     nutrition: row.nutrition ?? [],
     badges: row.badges ?? [],
-    popular: row.popular,
-    recommended: row.recommended,
+    ...(row.popular !== undefined && { popular: row.popular }),
+    ...(row.recommended !== undefined && { recommended: row.recommended }),
     available: row.is_available ?? true,
   };
 }
@@ -270,7 +297,9 @@ export async function deleteProducts(ids: string[]): Promise<void> {
 // Add-ons
 // ============================================================
 
-function mapAddOn(row: any): AddOn {
+type AddOnRow = { id: string; name: string; price: Numeric; group_name: string; is_active?: boolean };
+
+function mapAddOn(row: AddOnRow): AddOn {
   return {
     id: row.id,
     name: row.name,
@@ -437,32 +466,58 @@ export async function placeOrder(input: PlaceOrderInput): Promise<PlacedOrder> {
   };
 }
 
-function mapOrder(row: any): Order {
+type OrderRow = {
+  order_number: string;
+  customer_name: string;
+  phone?: string | null;
+  order_items?: {
+    name: string;
+    qty: number;
+    price: Numeric;
+    product_id?: string | null;
+    addons?: OrderItem["addOns"] | null;
+  }[] | null;
+  total: Numeric;
+  status: OrderStatus;
+  source: OrderSource;
+  payment: PaymentMethod;
+  placed_at: string;
+  address?: string | null;
+  notes?: string | null;
+  transaction_id?: string | null;
+  promo_code?: string | null;
+  subtotal?: Numeric | null;
+  discount?: Numeric | null;
+  delivery_fee?: Numeric | null;
+  tax?: Numeric | null;
+};
+
+function mapOrder(row: OrderRow): Order {
   return {
     id: row.order_number,
     customer: row.customer_name,
     phone: row.phone ?? "—",
-    items: (row.order_items ?? []).map((i: any) => ({
+    items: (row.order_items ?? []).map((i) => ({
       name: i.name,
       qty: i.qty,
       price: Number(i.price),
-      productId: i.product_id ?? undefined,
+      ...(i.product_id != null && { productId: i.product_id }),
       addOns: Array.isArray(i.addons) ? i.addons : [],
     })),
     total: Number(row.total),
-    status: row.status as OrderStatus,
+    status: row.status,
     source: row.source,
     payment: row.payment,
     placedAt: timeAgo(row.placed_at),
     placedAtIso: row.placed_at,
     address: row.address ?? "",
-    notes: row.notes ?? undefined,
-    transactionId: row.transaction_id ?? undefined,
-    promoCode: row.promo_code ?? undefined,
-    subtotal: row.subtotal != null ? Number(row.subtotal) : undefined,
-    discount: row.discount != null ? Number(row.discount) : undefined,
-    deliveryFee: row.delivery_fee != null ? Number(row.delivery_fee) : undefined,
-    tax: row.tax != null ? Number(row.tax) : undefined,
+    ...(row.notes != null && { notes: row.notes }),
+    ...(row.transaction_id != null && { transactionId: row.transaction_id }),
+    ...(row.promo_code != null && { promoCode: row.promo_code }),
+    ...(row.subtotal != null && { subtotal: Number(row.subtotal) }),
+    ...(row.discount != null && { discount: Number(row.discount) }),
+    ...(row.delivery_fee != null && { deliveryFee: Number(row.delivery_fee) }),
+    ...(row.tax != null && { tax: Number(row.tax) }),
   };
 }
 
@@ -654,7 +709,9 @@ export function initialsFromName(name: string): string {
     .toUpperCase();
 }
 
-function mapReview(row: any): Review {
+type ReviewRow = { id: string; author: string; rating: number; product_name?: string | null; body: string; created_at: string; status: Review["status"]; featured: boolean };
+
+function mapReview(row: ReviewRow): Review {
   return {
     id: row.id,
     author: row.author,
@@ -741,7 +798,9 @@ export type Offer = {
   active: boolean;
 };
 
-function mapOffer(row: any): Offer {
+type OfferRow = { id: string; title: string; subtitle?: string | null; tag?: string | null; cta?: string | null; image_url?: string | null; is_active?: boolean };
+
+function mapOffer(row: OfferRow): Offer {
   return {
     id: row.id,
     title: row.title,
@@ -809,7 +868,9 @@ export async function deleteOffer(id: string): Promise<void> {
 
 export type SavedAddress = { id: string; label: string; line: string; isDefault: boolean };
 
-function mapAddress(row: any): SavedAddress {
+type AddressRow = { id: string; label: string; line: string; is_default: boolean };
+
+function mapAddress(row: AddressRow): SavedAddress {
   return { id: row.id, label: row.label, line: row.line, isDefault: row.is_default };
 }
 
@@ -880,7 +941,9 @@ export type Notification = {
   type: "order" | "promo" | "review" | "news";
 };
 
-function mapNotification(row: any): Notification {
+type NotificationRow = { id: string; title: string; body?: string | null; created_at: string; unread: boolean; type: Notification["type"] };
+
+function mapNotification(row: NotificationRow): Notification {
   return {
     id: row.id,
     title: row.title,
@@ -927,7 +990,9 @@ export type PromoCode = {
   expiresAt: string | null;
 };
 
-function mapPromo(row: any): PromoCode {
+type PromoRow = { id: string; code: string; discount_type: PromoCode["discountType"]; discount_value: Numeric; active: boolean; usage_count: number; usage_limit: number | null; expires_at: string | null };
+
+function mapPromo(row: PromoRow): PromoCode {
   return {
     id: row.id,
     code: row.code,
@@ -1056,7 +1121,7 @@ export function daysForRange(range: string) {
 export async function fetchRevenueTrend(days: number): Promise<RevenuePoint[]> {
   const { data, error } = await supabase.rpc("analytics_revenue_trend", { p_days: days });
   if (error) throw error;
-  return (data ?? []).map((r: any) => ({
+  return (data ?? []).map((r: { day: string; revenue: Numeric; orders: Numeric }) => ({
     day: new Date(r.day).toLocaleDateString(undefined, { weekday: "short" }),
     revenue: Number(r.revenue),
     orders: Number(r.orders),
@@ -1066,19 +1131,19 @@ export async function fetchRevenueTrend(days: number): Promise<RevenuePoint[]> {
 export async function fetchCategorySales(days: number): Promise<CategorySale[]> {
   const { data, error } = await supabase.rpc("analytics_category_sales", { p_days: days });
   if (error) throw error;
-  return (data ?? []).map((r: any) => ({ name: r.name, value: Number(r.value) }));
+  return (data ?? []).map((r: { name: string; value: Numeric }) => ({ name: r.name, value: Number(r.value) }));
 }
 
 export async function fetchPeakHours(days: number): Promise<PeakHour[]> {
   const { data, error } = await supabase.rpc("analytics_peak_hours", { p_days: days });
   if (error) throw error;
-  return (data ?? []).map((r: any) => ({ hour: r.hour, orders: Number(r.orders) }));
+  return (data ?? []).map((r: { hour: number; orders: Numeric }) => ({ hour: r.hour, orders: Number(r.orders) }));
 }
 
 export async function fetchCustomerGrowth(): Promise<GrowthPoint[]> {
   const { data, error } = await supabase.rpc("analytics_customer_growth");
   if (error) throw error;
-  return (data ?? []).map((r: any) => ({
+  return (data ?? []).map((r: { month: string; newCustomers: Numeric; returning: Numeric }) => ({
     month: r.month,
     newCustomers: Number(r.newCustomers),
     returning: Number(r.returning),
@@ -1088,7 +1153,7 @@ export async function fetchCustomerGrowth(): Promise<GrowthPoint[]> {
 export async function fetchPaymentSplit(days: number): Promise<PaymentSplit[]> {
   const { data, error } = await supabase.rpc("analytics_payment_split", { p_days: days });
   if (error) throw error;
-  return (data ?? []).map((r: any) => ({ name: r.name, value: Number(r.value) }));
+  return (data ?? []).map((r: { name: string; value: Numeric }) => ({ name: r.name, value: Number(r.value) }));
 }
 
 export async function fetchTopProducts(
@@ -1102,7 +1167,7 @@ export async function fetchTopProducts(
     p_direction: direction,
   });
   if (error) throw error;
-  return (data ?? []).map((r: any) => ({ name: r.name, sold: Number(r.sold) }));
+  return (data ?? []).map((r: { name: string; sold: Numeric }) => ({ name: r.name, sold: Number(r.sold) }));
 }
 
 // ============================================================
@@ -1156,25 +1221,25 @@ export async function markReportReady(id: string) {
   if (error) throw error;
 }
 
-export async function fetchReportOrders(days: number) {
+export async function fetchReportOrders(days: number): Promise<{ order_id: string; created_at: string; status: string; total: Numeric; payment_method: string }[]> {
   const { data, error } = await supabase.rpc("report_orders", { p_days: days });
   if (error) throw error;
   return data ?? [];
 }
 
-export async function fetchReportItems(days: number) {
+export async function fetchReportItems(days: number): Promise<{ product_name: string; quantity_sold: Numeric; revenue: Numeric }[]> {
   const { data, error } = await supabase.rpc("report_items", { p_days: days });
   if (error) throw error;
   return data ?? [];
 }
 
-export async function fetchReportPayments(days: number) {
+export async function fetchReportPayments(days: number): Promise<{ payment_method: string; orders: Numeric; total: Numeric }[]> {
   const { data, error } = await supabase.rpc("report_payments", { p_days: days });
   if (error) throw error;
   return data ?? [];
 }
 
-export async function fetchReportTaxes(days: number) {
+export async function fetchReportTaxes(days: number): Promise<{ day: string; tax_collected: Numeric; taxable_revenue: Numeric }[]> {
   const { data, error } = await supabase.rpc("report_taxes", { p_days: days });
   if (error) throw error;
   return data ?? [];
