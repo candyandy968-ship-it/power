@@ -1,5 +1,7 @@
+import { readFile } from "node:fs/promises";
 import {
   expect,
+  session,
   staffSession,
   storefront,
   test,
@@ -53,5 +55,51 @@ test("admin sees shared settings and can export a loaded report", async ({
   await page.getByRole("button", { name: "Load report" }).click();
   const downloaded = page.waitForEvent("download");
   await page.getByRole("button", { name: "Download CSV" }).click();
-  expect((await downloaded).suggestedFilename()).toMatch(/\.csv$/);
+  const download = await downloaded;
+  expect(download.suggestedFilename()).toMatch(/\.csv$/);
+  const contents = await readFile(await download.path(), "utf8");
+  expect(contents).toContain(',"989","1"');
+});
+
+test("signing out clears the saved address from the storefront", async ({
+  page,
+  backend,
+}) => {
+  backend.set("POST /auth/v1/token", { json: session });
+  backend.set("GET /rest/v1/profiles", {
+    json: { ...user, role: "customer", name: "QA Customer", phone: null },
+  });
+  backend.set("GET /rest/v1/saved_addresses", {
+    json: [
+      {
+        id: "qa-address",
+        label: "Home",
+        line: "Private QA address",
+        is_default: true,
+      },
+    ],
+  });
+  backend.set("POST /auth/v1/logout", { json: {} });
+  await page.goto("/login");
+  await page.getByLabel("Email", { exact: true }).fill(user.email);
+  await page
+    .getByLabel("Password", { exact: true })
+    .fill("SyntheticPassword!24");
+  await page.getByRole("button", { name: "Sign In", exact: true }).click();
+  await expect(page).toHaveURL(/\/$/);
+
+  await page.goto("/addresses");
+  await expect(
+    page.getByText("Private QA address", { exact: true }),
+  ).toBeVisible();
+  await page.goto("/profile");
+  await page.getByRole("button", { name: "Sign Out", exact: true }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await page.goto("/addresses");
+  await expect(
+    page.getByText("Sign in to manage addresses", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Private QA address", { exact: true }),
+  ).toHaveCount(0);
 });

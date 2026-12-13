@@ -8,6 +8,18 @@ const output = new URL("../../.vercel/output/", import.meta.url);
 const metadata = JSON.parse(
   await readFile(new URL("nitro.json", output), "utf8"),
 );
+const backendOrigin = "http://127.0.0.1:54329";
+const upstreamFetch = globalThis.fetch;
+globalThis.fetch = async (input, options) => {
+  const url = new URL(input instanceof Request ? input.url : input);
+  if (url.origin !== backendOrigin) {
+    throw new Error(
+      "Build the QA Vercel artifact with the loopback fixture URL",
+    );
+  }
+  return upstreamFetch(input, { ...options, redirect: "error" });
+};
+
 const { default: handler } = await import(
   new URL(metadata.serverEntry, output).href
 );
@@ -62,7 +74,7 @@ createServer(async (request, response) => {
 
 // The app's product loader fetches inside SSR, outside the browser interceptor.
 createServer((request, response) => {
-  const url = new URL(request.url, "http://127.0.0.1:54329");
+  const url = new URL(request.url, backendOrigin);
   if (request.method !== "GET" || url.pathname !== "/rest/v1/products") {
     return response.writeHead(404).end();
   }

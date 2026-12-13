@@ -128,4 +128,8 @@ test("manager can record a POS sale and open the kitchen queue", async ({
   await expect(
     page.getByText("No orders in the kitchen", { exact: true }),
   ).toBeVisible();
+  await page.goto("/admin/reports");
+  await expect(
+    page.getByRole("heading", { name: "Access Denied" }),
+  ).toBeVisible();
 });
